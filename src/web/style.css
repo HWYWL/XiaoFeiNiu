@@ -334,9 +334,10 @@ table.tb .num { text-align: right; font-variant-numeric: tabular-nums; }
   padding-right: 26px; border-right: 1px solid var(--border); flex: none; }
 .ck-ring { position: relative; width: 94px; height: 94px; }
 .ck-ring svg { display: block; }
-.ck-ring-in { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 1px; }
+.ck-ring-in { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.ck-ring-num { display: flex; align-items: baseline; gap: 2px; }
 .ck-ring-in span { font-size: 27px; font-weight: 600; letter-spacing: -1px; line-height: 1; }
-.ck-ring-in small { font-size: 11px; color: var(--text-3); align-self: flex-end; margin-bottom: 4px; }
+.ck-ring-in small { font-size: 11px; color: var(--text-3); line-height: 1; }
 .ck-ring-lv { font-size: 12.5px; font-weight: 500; }
 .ck-summary-r { min-width: 0; }
 .ck-sum-title { font-size: 15px; font-weight: 600; }

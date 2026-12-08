@@ -38,7 +38,7 @@ function ckRing(score, color) {
       <circle cx="40" cy="40" r="34" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round"
         stroke-dasharray="${len.toFixed(1)} ${(C - len).toFixed(1)}" transform="rotate(-90 40 40)"/>
     </svg>
-    <div class="ck-ring-in"><span>${score}</span><small>分</small></div>
+    <div class="ck-ring-in"><div class="ck-ring-num"><span>${score}</span><small>分</small></div></div>
   </div>`;
 }
 
