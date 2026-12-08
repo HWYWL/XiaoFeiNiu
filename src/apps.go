@@ -40,8 +40,9 @@ func parseManifest(p string) map[string]string {
 		}
 		k := strings.TrimSpace(line[:i])
 		v := strings.TrimSpace(line[i+1:])
-		if len(v) >= 2 && strings.HasPrefix(v, "\"") && strings.HasSuffix(v, "\"") {
-			v = v[1 : len(v)-1]
+		if strings.HasPrefix(v, "\"") || strings.HasSuffix(v, "\"") {
+			// 官方清单里有 desc="""...""" 这种多重引号写法，全部剥掉
+			v = strings.Trim(v, "\"")
 		}
 		if k == "changelog" {
 			continue
