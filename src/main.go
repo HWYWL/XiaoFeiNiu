@@ -174,6 +174,7 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/settings", apiSettings)
 	h("/api/settings/save", apiSettingsSave)
 	h("/api/remote", apiRemote)
+	h("/api/remote/overview", apiRemoteOverview)
 	h("/api/about", apiAbout)
 }
 

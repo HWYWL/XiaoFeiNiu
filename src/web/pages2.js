@@ -210,95 +210,6 @@ function drawSpace(d) {
     </div></div>`;
 }
 
-/* ---------------- 访问总览 ---------------- */
-PAGES.remote = async (view) => {
-  const d = await api('/api/remote');
-  S.data.remote = d;
-  const certs = d.certs || [];
-  const soon = certs.filter((c) => c.days < 14).length;
-  view.innerHTML = pageHead('访问总览', '从外面怎么进来：公网 IP、域名、证书、穿透', '') + `
-    <div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body">
-      <div class="stat-grid">
-        ${statCard('公网 IP', d.public_ip || '未获取', '', d.ipv6 ? 'IPv6 ' + d.ipv6.slice(0, 18) + '…' : '没有 IPv6 地址', 'globe')}
-        ${statCard('域名解析', String((d.ddns_domains || []).length), '个域名', (d.ddns_domains || [])[0] || '未配置 DDNS', 'link')}
-        ${statCard('证书', String(certs.length), '张', soon ? soon + ' 张 14 天内到期' : '都没有临期', 'key')}
-        ${statCard('Web 端口', (d.port80 ? '80 ' : '') + (d.port443 ? '443' : '') || '未监听', '', d.port443 ? 'HTTPS 可用' : '只有 HTTP', 'lock')}
-      </div>
-      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr));margin-top:14px">
-        ${(d.tools || []).map((t) => `
-          <div class="card" style="margin:0">
-            <div class="row between"><div class="row">${ico(t.kind === 'tunnel' ? 'tunnel' : t.kind === 'ddns' ? 'link' : 'layers', 14)}<b style="font-size:13.5px">${esc(t.name)}</b></div>
-              <span class="chip ${t.running ? 'ok' : 'plain'}">${t.running ? '运行中' : '未启用'}</span></div>
-            <div class="tiny muted" style="margin-top:6px">${t.running ? '进程 ' + esc(t.detail) : '没有检测到这个服务的进程'}</div>
-            <button class="btn btn-sm" style="margin-top:10px" data-act="nav" data-page="${t.kind === 'ddns' ? 'cert' : 'proxy'}">去配置</button>
-          </div>`).join('')}
-      </div>
-      <div class="card" style="margin-top:14px">
-        <div class="row between" style="margin-bottom:10px"><b style="font-size:14px">本机入口</b><span class="tiny muted">局域网内可直接访问</span></div>
-        ${(d.self_urls || []).map((u) => kvRow(u.label, `<a class="mono" href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.url)}</a>`)).join('')}
-        ${kvRow('主机名', esc(d.hostname))}
-        ${kvRow('默认网关', esc(d.gateway))}
-        ${kvRow('DNS', esc((d.dns || []).join(', ') || '—'))}
-      </div>
-    </div></div>`;
-};
-
-/* ---------------- 公网直连 ---------------- */
-PAGES.cert = async (view) => {
-  const d = S.data.remote || await api('/api/remote');
-  S.data.remote = d;
-  const certs = d.certs || [];
-  view.innerHTML = pageHead('公网直连', '域名解析 → 证书 → 反向代理，三步走', '') + `
-    <div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body">
-      <div class="row wrap" style="gap:8px;margin-bottom:16px">
-        ${['1 域名解析', '2 证书管理', '3 反向代理'].map((s, i) => `<span class="chip ${i === 0 && !d.ddns_domains.length ? 'warn' : 'ok'}">${s}</span>`).join('')}
-      </div>
-      <div class="card" style="margin:0">
-        <div class="row between" style="margin-bottom:10px"><b style="font-size:14px">证书</b><span class="tiny muted">${certs.length} 张</span></div>
-        ${certs.length ? `<table class="tb"><thead><tr><th>名称</th><th>域名</th><th>签发者</th><th>到期</th><th class="num">剩余</th></tr></thead><tbody>
-          ${certs.map((c) => `<tr><td>${esc(c.name)}</td><td class="mono">${esc(c.subject)}</td><td class="tiny muted">${esc(c.issuer)}</td>
-            <td class="tiny">${fmtTime(c.not_after)}</td>
-            <td class="num"><span class="chip ${c.level === 'ok' ? 'ok' : c.level === 'warn' ? 'warn' : 'danger'}">${c.days} 天</span></td></tr>`).join('')}
-        </tbody></table>` : '<div class="empty">还没有检测到证书文件。把证书放到 /usr/trim/etc/ssl 下即可自动识别。</div>'}
-      </div>
-      <div class="card" style="margin-top:12px">
-        <div class="row between" style="margin-bottom:10px"><b style="font-size:14px">公网可达性</b></div>
-        ${kvRow('公网 IP', `<span class="mono">${esc(d.public_ip || '未获取')}</span>`)}
-        ${kvRow('80 端口', d.port80 ? '<span class="chip ok">已监听</span>' : '<span class="chip plain">未监听</span>')}
-        ${kvRow('443 端口', d.port443 ? '<span class="chip ok">已监听</span>' : '<span class="chip plain">未监听</span>')}
-        ${kvRow('DDNS 域名', esc((d.ddns_domains || []).join(', ') || '未配置'))}
-        <div class="tiny muted" style="margin-top:10px">没开公网也不用急：内网穿透那条路同样能把服务暴露出去，见「内网穿透」。</div>
-      </div>
-    </div></div>`;
-};
-
-/* ---------------- 内网穿透 ---------------- */
-PAGES.proxy = async (view) => {
-  const d = S.data.remote || await api('/api/remote');
-  S.data.remote = d;
-  const tunnels = (d.tools || []).filter((t) => t.kind === 'tunnel');
-  view.innerHTML = pageHead('内网穿透', '没有公网 IP 时，用隧道把服务带出去', '') + `
-    <div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body">
-      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">
-        ${tunnels.map((t) => `
-          <div class="card" style="margin:0">
-            <div class="row between"><div class="row">${ico('tunnel', 15)}<b style="font-size:14px">${esc(t.name)}</b></div>
-              <span class="chip ${t.running ? 'ok' : 'plain'}">${t.running ? '运行中' : '未启用'}</span></div>
-            <div class="tiny muted" style="margin-top:8px;line-height:1.7">
-              ${t.running ? '检测到进程 ' + esc(t.detail) + '，隧道已在后台运行。' : '没有检测到 ' + esc(t.name) + ' 的进程。可以在应用中心安装对应应用，或直接用 Docker 起一个容器。'}
-            </div>
-          </div>`).join('')}
-      </div>
-      <div class="card" style="margin-top:14px">
-        <div class="row between" style="margin-bottom:10px"><b style="font-size:14px">穿透前先确认</b></div>
-        ${kvRow('公网 IP', esc(d.public_ip || '未获取'))}
-        ${kvRow('已装 DDNS 客户端', (d.tools || []).find((t) => t.kind === 'ddns' && t.running) ? '<span class="chip ok">是</span>' : '<span class="chip plain">否</span>')}
-        ${kvRow('反向代理', (d.tools || []).find((t) => t.kind === 'proxy' && t.running) ? '<span class="chip ok">运行中</span>' : '<span class="chip plain">未运行</span>')}
-        <div class="tiny muted" style="margin-top:10px">隧道会把内网端口暴露到公网，务必给要暴露的服务加密码，并只开必要的端口。</div>
-      </div>
-    </div></div>`;
-};
-
 /* ---------------- 软件设置 ---------------- */
 PAGES.settings = async (view) => {
   const d = await api('/api/settings');
@@ -381,7 +292,14 @@ document.addEventListener('click', async (e) => {
   if (!t) return;
   const act = t.dataset.act;
 
-  if (act === 'nav') { go(t.dataset.page); return; }
+  if (act === 'nav') {
+    /* data-page 允许带 query（"security?tab=scan"）：通知中心的「去查看」要落到具体页签 */
+    const raw = t.dataset.page || '';
+    const qi = raw.indexOf('?');
+    if (qi > 0) go(raw.slice(0, qi), raw.slice(qi + 1));
+    else go(raw);
+    return;
+  }
   if (act === 'reload') { render(); return; }
   if (act === 'askai') { toast('AI 助手还在路上，先在体检页看结论吧'); return; }
 
@@ -467,6 +385,15 @@ document.addEventListener('click', async (e) => {
     } catch (err) { box.innerHTML = `<div class="chip danger">${esc(err.message)}</div>`; }
     return;
   }
+
+  if (act === 'rm-tab') {
+    /* 公网直连三个页签：改 hash 让刷新后还停在同一页签 */
+    S.certTab = t.dataset.tab;
+    history.replaceState(null, '', '#/cert?tab=' + S.certTab);
+    render();
+    return;
+  }
+  if (act === 'rm-refresh') { await rmLoad(true); render(); return; }
 
   if (act === 'disk-tab') { S.diskTab = t.dataset.tab; render(); return; }
   if (act === 'docker-tab') { S.dockerTab = t.dataset.tab; render(); return; }
@@ -593,7 +520,7 @@ function modal(title, body) {
 }
 
 /* ---------------- 启动 ---------------- */
-(async function boot() {
+async function boot() {
   try {
     const s = await api('/api/settings');
     S.settings = s.settings;
@@ -605,7 +532,13 @@ function modal(title, body) {
   setInterval(() => {
     if (S.page === 'home') loadHomeEvents().catch(() => {});
   }, 30000);
-})();
+}
+
+/* 必须等所有 <script> 都执行完再首屏渲染：boot 里有 await，
+   早一步跑就会拿不到后面文件（sec.js / remote.js）注册的 PAGES，
+   表现为「页面不存在」——而且是随机出现。 */
+if (document.readyState === 'complete') boot();
+else window.addEventListener('load', boot);
 
 /* ---------------- 监控大屏 ---------------- */
 PAGES.screen = async (view) => {

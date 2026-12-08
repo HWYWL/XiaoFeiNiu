@@ -493,6 +493,7 @@ type OverviewResp struct {
 	History  []Sample       `json:"history"`
 	Checks   CheckupSummary `json:"checkup"`
 	PublicIP string         `json:"public_ip"`
+	Remote   []RemoteDoor   `json:"remote_doors"`
 	Conns    []Conn         `json:"conns"`
 	Ports    []Port         `json:"ports"`
 	Uptime   string         `json:"uptime_text"`
@@ -572,6 +573,7 @@ func apiOverview(w http.ResponseWriter, r *http.Request) {
 		History:  history(),
 		Checks:   checkupSummary(),
 		PublicIP: pubIPCached(),
+		Remote:   remoteLightDoors(),
 		Ports:    listeningPorts(),
 		Conns:    firstConns(establishedConns(), 6),
 		Uptime:   uptimeText(),

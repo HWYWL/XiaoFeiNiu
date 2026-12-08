@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net"
 	"net/http"
@@ -288,8 +289,16 @@ func publicIP() string {
 
 	// 注意：查外网这几秒不能持锁，否则 pubIPCached() 会被堵在这里，
 	// 首页接口跟着卡住（实测首屏白屏 7 秒就是这么来的）。
-	client := &http.Client{Timeout: 2500 * time.Millisecond}
-	for _, u := range []string{"https://api.ipify.org", "https://myip.ipip.net", "http://ip.3322.net"} {
+	// 系统 resolv.conf 里可能有一条不可达的 DNS（本机就这样），Go 解析器会把
+	// 5 秒预算全耗在它身上，导致查 IP 永远超时。这里直接问公共 DNS。
+	client := &http.Client{
+		Timeout: 4 * time.Second,
+		Transport: &http.Transport{
+			DialContext: (&net.Dialer{Timeout: 3 * time.Second, Resolver: fastResolver}).DialContext,
+			Proxy:       http.ProxyFromEnvironment,
+		},
+	}
+	for _, u := range []string{"https://myip.ipip.net", "http://ip.3322.net", "https://api.ipify.org"} {
 		resp, err := client.Get(u)
 		if err != nil {
 			continue
@@ -316,6 +325,27 @@ func publicIP() string {
 	publicIPT = time.Now()
 	publicIPMu.Unlock()
 	return ""
+}
+
+// fastResolver 跳过系统 resolv.conf 里不可达的 DNS，直接问公共 DNS。
+// 只给"出网探测"这类内部请求用，不改系统配置。
+var fastResolver = &net.Resolver{
+	PreferGo: true,
+	Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+		d := &net.Dialer{Timeout: 2500 * time.Millisecond}
+		var lastErr error
+		for _, s := range []string{"114.114.114.114:53", "223.5.5.5:53", address} {
+			if s == "" {
+				continue
+			}
+			c, err := d.DialContext(ctx, "udp", s)
+			if err == nil {
+				return c, nil
+			}
+			lastErr = err
+		}
+		return nil, lastErr
+	},
 }
 
 func apiNetwork(w http.ResponseWriter, r *http.Request) {

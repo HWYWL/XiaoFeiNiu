@@ -198,6 +198,9 @@ async function drawSecScan() {
         <div class="ts-kv"><span>扫描计划</span><b class="warn">未开启 · 只能手动点「立即扫描」</b></div>
         <div class="ts-kv"><span>敏感特征</span><b>${d.last_scan ? '已扫描 ' + (d.scan_files || 0) + ' 个文件' : '尚未扫描'}</b></div>
         <div class="ts-kv"><span>文件指纹</span><b>${d.last_scan ? fmtTime(d.last_scan) : '尚未扫描'}</b></div>
+        <div class="ts-kv"><span>上次结果</span><b class="${!d.last_scan || (d.findings || []).length ? 'warn' : ''}">${!d.last_scan ? '还没扫过'
+      : ((d.findings || []).length ? '发现 ' + d.findings.length + ' 个可疑文件，见上方列表'
+        : (d.scan_hits ? '命中 ' + d.scan_hits + ' 个，已全部处理' : '未发现可疑文件'))}</b></div>
       </div>
       <div class="tiny muted" style="margin-top:10px">扫描只读不删，发现问题会列在上面，由你决定隔离还是放过。</div>
     </div>
@@ -214,8 +217,10 @@ async function drawSecScan() {
             <button class="ts-link" data-act="sec-del" data-id="${q.id}">删除</button>
           </div>
         </div>`).join('')}</div>`
-      : `<div class="ts-empty"><span class="ts-empty-ic">${ico('check', 18)}</span>
-          <b>隔离区是空的</b><div class="tiny muted">实时防护或扫描拦下的文件会出现在这里。</div></div>`}
+      : `        <div class="ts-empty"><span class="ts-empty-ic">${ico('check', 18)}</span>
+          <b>隔离区是空的</b><div class="tiny muted">${d.last_scan
+        ? '上次扫描（' + fmtTime(d.last_scan) + '）没有留下待隔离的文件；被删除或恢复的文件也会从这里消失。'
+        : '实时防护或扫描拦下的文件会出现在这里。'}</div></div>`}
     </div>`;
 }
 

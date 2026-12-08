@@ -203,9 +203,11 @@ function toast(msg, ms = 2200) {
 }
 
 /* ---------------- 路由 ---------------- */
-function go(page) {
+function go(page, query) {
   S.page = page;
-  if (location.hash !== '#/' + page) location.hash = '#/' + page;
+  /* query 用于带参数直达（如通知里的 security?tab=scan）：页面自己的 PAGES.xxx 会从 hash 里读 */
+  const h = '#/' + page + (query ? '?' + query : '');
+  if (location.hash !== h) location.hash = h;
   renderNav();
   render();
   const main = document.querySelector('.main');
@@ -229,7 +231,16 @@ async function render() {
   // 否则慢请求回来时会把内容盖到别的页面上（看起来就像自动跳回首页）。
   const switched = view.dataset.page !== page;
   view.dataset.page = page;
-  if (!fn) { view.innerHTML = '<div class="card">页面不存在</div>'; return; }
+  if (!fn) {
+    /* 脚本还没加载完就渲染时会出现这个：等一拍重试，而不是直接甩「页面不存在」 */
+    if (NAV_FLAT.some((n) => n.id === page) && !S.retried) {
+      S.retried = page;
+      setTimeout(() => { if (S.page === page) { S.retried = ''; render(); } }, 120);
+      return;
+    }
+    view.innerHTML = '<div class="card">页面不存在</div>';
+    return;
+  }
   if (switched) view.innerHTML = skeleton(page);
   try {
     await fn(view);
@@ -350,12 +361,15 @@ function renderHome(view, d) {
     { key: 'temp', label: '温度', value: temp ? temp.toFixed(1) : '—', unit: temp ? '℃' : '', p: temp ? clamp((temp / 90) * 100, 0, 100) : 0, sub: '主板 ' + (temp ? temp.toFixed(0) : '—') + '℃ · ' + cpu.cores + ' 核 ' + esc(cpu.model || ''), stroke: temp >= 78 ? '#f53f3f' : temp >= 66 ? '#ff7d00' : '#ff9a2e', spark: sparkPath(hist, 'temp') || flatSpark(temp ? clamp((temp / 90) * 100, 0, 100) : 0) },
   ];
 
+  /* 首页五格信号灯直接吃 /api/overview 里的 remote_doors，和「访问总览」是同一份判定 */
+  const rds = d.remote_doors || [];
+  const rd = (k) => rds.find((x) => x.key === k) || { value: '—', s1: '', status: 'plain' };
   const remoteTiles = [
-    { k: 'ip', label: '公网 IP', value: d.public_ip || d.net.public_ip || '未获取', mono: true, note: '出口地址', st: 'plain' },
-    { k: 'dns', label: '域名解析', value: '—', note: '未配置 DDNS', st: 'plain' },
-    { k: 'cert', label: '证书', value: '—', note: '暂无证书', st: 'plain' },
-    { k: 'proxy', label: '反向代理', value: '—', note: '未启用', st: 'plain' },
-    { k: 'tunnel', label: '内网穿透', value: '—', note: '未检测到隧道', st: 'plain' },
+    { k: 'ip', label: '公网 IP', value: rd('ip').value || d.public_ip || '未获取', mono: true, note: rd('ip').s1 || '出口地址', st: rd('ip').status },
+    { k: 'dns', label: '域名解析', value: rd('ddns').value || '—', note: rd('ddns').s1 || '未配置 DDNS', st: rd('ddns').status },
+    { k: 'cert', label: '证书', value: rd('cert').value || '—', note: rd('cert').s1 || '暂无证书', st: rd('cert').status },
+    { k: 'proxy', label: '反向代理', value: rd('proxy').value || '—', note: rd('proxy').s1 || '未启用', st: rd('proxy').status },
+    { k: 'tunnel', label: '内网穿透', value: rd('tunnel').value || '—', note: rd('tunnel').s1 || '未检测到隧道', st: rd('tunnel').status },
   ];
 
   const dockerLines = [
@@ -421,7 +435,7 @@ function renderHome(view, d) {
     ${remoteTiles.map((t) => `
       <div class="hx-tile" data-act="nav" data-page="${t.k === 'ip' ? 'remote' : t.k === 'dns' || t.k === 'cert' ? 'cert' : 'proxy'}">
         <div class="hx-tile-h">${ico(t.k === 'ip' ? 'globe' : t.k === 'dns' ? 'link' : t.k === 'cert' ? 'key' : t.k === 'proxy' ? 'layers' : 'tunnel', 13)}${t.label}
-          <em class="chip plain" style="margin-left:auto;height:18px;line-height:18px">${t.st === 'plain' ? '未配置' : t.st}</em></div>
+          <em class="chip ${t.st === 'ok' ? 'ok' : t.st === 'warn' ? 'warn' : 'plain'}" style="margin-left:auto;height:18px;line-height:18px">${t.st === 'ok' ? '正常' : t.st === 'warn' ? '待处理' : '未配置'}</em></div>
         <div class="hx-tile-v ${t.mono ? 'mono' : ''} ${String(t.value).length > 15 ? 'sm' : ''}">${esc(t.value)}</div>
         <div class="hx-tile-f">${esc(t.note)}</div>
       </div>`).join('')}

@@ -109,6 +109,7 @@ type secStateT struct {
 	LastScan   int64           `json:"last_scan"`
 	ScanFiles  int             `json:"scan_files"`
 	ScanDirs   int             `json:"scan_dirs"`
+	ScanHits   int             `json:"scan_hits"`
 	RT         RealtimeConf    `json:"rt"`
 }
 
@@ -131,6 +132,52 @@ func loadSecState() {
 	if secState.RT.Freq <= 0 {
 		secState.RT.Freq = 200
 	}
+	/* 隔离区自检：上次运行时隔离的文件可能已经被手工删掉 / 移走，
+	   留着记录会让「通知说有、点进去是空」再次出现，这里清掉 */
+	if pruneQuarantineLocked() || pruneFindingsLocked() {
+		saveSecStateLocked()
+	}
+}
+
+/* pruneQuarantineLocked 去掉隔离区里磁盘上已经不存在的记录（调用方需持有 secMu） */
+func pruneQuarantineLocked() bool {
+	if len(secState.Quarantine) == 0 {
+		return false
+	}
+	keep := make([]QFile, 0, len(secState.Quarantine))
+	for _, q := range secState.Quarantine {
+		if q.Safe == "" {
+			continue
+		}
+		if _, err := os.Stat(q.Safe); err != nil {
+			continue
+		}
+		keep = append(keep, q)
+	}
+	if len(keep) == len(secState.Quarantine) {
+		return false
+	}
+	secState.Quarantine = keep
+	return true
+}
+
+/* pruneFindingsLocked 去掉待处理列表里已经被删除/移走的命中（调用方需持有 secMu） */
+func pruneFindingsLocked() bool {
+	if len(secState.Findings) == 0 {
+		return false
+	}
+	keep := make([]QFile, 0, len(secState.Findings))
+	for _, f := range secState.Findings {
+		if _, err := os.Stat(f.Path); err != nil {
+			continue
+		}
+		keep = append(keep, f)
+	}
+	if len(keep) == len(secState.Findings) {
+		return false
+	}
+	secState.Findings = keep
+	return true
 }
 
 func saveSecState() {
@@ -989,6 +1036,11 @@ func runScan(roots []string, maxFiles int) ([]QFile, int, int) {
 }
 
 func apiSecScanGet(w http.ResponseWriter, r *http.Request) {
+	secMu.Lock()
+	if pruneQuarantineLocked() || pruneFindingsLocked() {
+		saveSecStateLocked()
+	}
+	secMu.Unlock()
 	st := secSnapshotState()
 	if st.Findings == nil {
 		st.Findings = []QFile{}
@@ -1010,6 +1062,7 @@ func apiSecScanGet(w http.ResponseWriter, r *http.Request) {
 		"last_scan":  st.LastScan,
 		"scan_files": st.ScanFiles,
 		"scan_dirs":  st.ScanDirs,
+		"scan_hits":  st.ScanHits,
 		"realtime":   st.RT,
 	})
 }
@@ -1032,10 +1085,11 @@ func apiSecScanRun(w http.ResponseWriter, r *http.Request) {
 	secState.LastScan = time.Now().Unix()
 	secState.ScanFiles = files
 	secState.ScanDirs = dirs
+	secState.ScanHits = len(found)
 	saveSecStateLocked()
 	secMu.Unlock()
 	if len(found) > 0 {
-		addNotify("danger", "扫描发现可疑文件", "共 "+strconv.Itoa(len(found))+" 个文件命中特征，去隔离区处理。", "security", "scan:"+strconv.Itoa(len(found)))
+		addNotify("danger", "扫描发现可疑文件", "共 "+strconv.Itoa(len(found))+" 个文件命中特征，去隔离区处理。", "security?tab=scan", "scan:"+strconv.Itoa(len(found)))
 	}
 	ok(w, map[string]any{
 		"findings": found, "files": files, "dirs": dirs,
@@ -1176,7 +1230,7 @@ func apiSecRealtime(w http.ResponseWriter, r *http.Request) {
 	saveSecStateLocked()
 	secMu.Unlock()
 	if c.Enabled {
-		addNotify("ok", "实时防护已开启", "正在盯着 "+strconv.Itoa(len(c.Spaces))+" 个存储空间，命中特征会立刻隔离。", "security", "rt-on")
+		addNotify("ok", "实时防护已开启", "正在盯着 "+strconv.Itoa(len(c.Spaces))+" 个存储空间，命中特征会立刻隔离。", "security?tab=realtime", "rt-on")
 	}
 	ok(w, c)
 }
@@ -1237,7 +1291,7 @@ func watchPass(c RealtimeConf) int {
 			}
 			saveSecStateLocked()
 			secMu.Unlock()
-			addNotify("danger", "实时防护拦下文件", fi.Name()+" 命中「"+rule+"」，已移入隔离区。", "security", "rt:"+path)
+			addNotify("danger", "实时防护拦下文件", fi.Name()+" 命中「"+rule+"」，已移入隔离区。", "security?tab=scan", "rt:"+path)
 			return nil
 		})
 	}
