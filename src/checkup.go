@@ -1,8 +1,8 @@
 package main
 
 import (
-	"net/http"
 	"encoding/json"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -10,6 +10,7 @@ import (
 	"time"
 )
 
+// CheckItem 是给其它页面复用的扁平检查项（威胁防护页在用）。
 type CheckItem struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
@@ -21,13 +22,43 @@ type CheckItem struct {
 	Fix   string `json:"fix"`
 }
 
+// CheckIssue 是体检明细里的一条“不通过”记录。
+type CheckIssue struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"` // 存在高危 sudo 配置（NOPASSWD）
+	Desc  string `json:"desc"` // 存在任意命令 sudo 配置，建议仅对必要命令开放免密
+	Level string `json:"level"` // danger / warn / info
+	Page  string `json:"page"`  // 前往：跳哪个页面
+	Fix   string `json:"fix"`   // 可一键处理的动作，空表示只能人工处理
+}
+
+// CheckGroup 对应参考应用的五大评分维度。
+type CheckGroup struct {
+	Key    string       `json:"key"`
+	Name   string       `json:"name"`
+	Icon   string       `json:"icon"`
+	Score  int          `json:"score"`
+	Status string       `json:"status"` // pass / warn / info
+	Total  int          `json:"total"`
+	Passed int          `json:"passed"`
+	Note   string       `json:"note"`   // 通过时为空，前端显示“全部通过”
+	Issues []CheckIssue `json:"issues"` // 只放不通过的项
+}
+
 type CheckupResult struct {
-	Score    int            `json:"score"`
-	Level    string         `json:"level"`
-	Time     int64          `json:"time"`
-	Duration string         `json:"duration"`
-	Items    []CheckItem    `json:"items"`
-	Counts   map[string]int `json:"counts"`
+	Score     int            `json:"score"`
+	Level     string         `json:"level"`      // pass / warn / danger
+	LevelText string         `json:"level_text"` // 优秀 / 良好 / 需关注 / 风险较高
+	Time      int64          `json:"time"`
+	Duration  string         `json:"duration"`
+	Checks    int            `json:"checks"` // 共 N 项检查
+	Warns     int            `json:"warns"`  // N 项关注
+	Infos     int            `json:"infos"`  // N 项提示
+	Fixes     int            `json:"fixes"`  // 可顺手处理的数量
+	Groups    []CheckGroup   `json:"groups"`
+	Focus     []CheckIssue   `json:"focus"` // 顶部 chips，最多 3 条
+	Items     []CheckItem    `json:"items"` // 兼容旧接口
+	Counts    map[string]int `json:"counts"`
 }
 
 var (
@@ -35,45 +66,79 @@ var (
 	lastCheck *CheckupResult
 )
 
+// ckGroup 是构造单个维度的累加器：每遇到一个不通过项就乘一次惩罚系数。
+type ckGroup struct {
+	key    string
+	name   string
+	icon   string
+	total  int
+	passed int
+	factor float64
+	issues []CheckIssue
+}
+
+func newGroup(key, name, icon string) *ckGroup {
+	return &ckGroup{key: key, name: name, icon: icon, factor: 1}
+}
+
+// add 记录一项检查。ok 为 true 时只累加计数。
+func (g *ckGroup) add(ok bool, level, id, name, desc, page, fix string) {
+	g.total++
+	if ok {
+		g.passed++
+		return
+	}
+	if level == "" {
+		level = "warn"
+	}
+	g.issues = append(g.issues, CheckIssue{ID: id, Name: name, Desc: desc, Level: level, Page: page, Fix: fix})
+	switch level {
+	case "danger":
+		g.factor *= 0.35
+	case "warn":
+		g.factor *= 0.62
+	case "info":
+		g.factor *= 0.97
+	}
+}
+
+func (g *ckGroup) build() CheckGroup {
+	score := int(g.factor*100 + 0.5)
+	if score < 5 {
+		score = 5
+	}
+	status := "pass"
+	note := ""
+	for _, is := range g.issues {
+		if is.Level == "danger" || is.Level == "warn" {
+			status = "warn"
+			if note == "" {
+				note = is.Name
+			}
+		}
+	}
+	if status == "pass" && len(g.issues) > 0 {
+		status = "info"
+		if note == "" {
+			note = g.issues[0].Name
+		}
+	}
+	issues := g.issues
+	if issues == nil {
+		issues = []CheckIssue{}
+	}
+	return CheckGroup{Key: g.key, Name: g.name, Icon: g.icon, Score: score,
+		Status: status, Total: g.total, Passed: g.passed, Note: note, Issues: issues}
+}
+
 func checkupResult() CheckupResult {
 	start := time.Now()
-	items := []CheckItem{}
 
-	// 温度
-	t := maxTemp()
-	if t > 0 {
-		it := CheckItem{ID: "temp", Name: "CPU 温度", Value: ftoa(t) + "℃", Page: "hardware"}
-		switch {
-		case t >= 78:
-			it.Level, it.Title, it.Desc = "danger", "温度过高", "CPU 温度 " + ftoa(t) + "℃，可能触发降频，检查散热与风道。"
-		case t >= 66:
-			it.Level, it.Title, it.Desc = "warn", "温度偏高", "CPU 温度 " + ftoa(t) + "℃，负载高时注意散热。"
-		default:
-			it.Level, it.Title, it.Desc = "ok", "温度正常", "CPU 温度 " + ftoa(t) + "℃，散热良好。"
-		}
-		items = append(items, it)
-	}
-
-	// 内存
-	m := readMemInfo()
-	if m.Total > 0 {
-		it := CheckItem{ID: "mem", Name: "内存", Value: ftoa(m.Percent) + "%", Page: "services"}
-		switch {
-		case m.Percent >= 90:
-			it.Level, it.Title, it.Desc = "danger", "内存吃紧", "已用 "+fmtBytes(m.Used)+" / "+fmtBytes(m.Total)+"，系统可能开始使用交换分区。"
-		case m.Percent >= 78:
-			it.Level, it.Title, it.Desc = "warn", "内存占用偏高", "已用 "+fmtBytes(m.Used)+" / "+fmtBytes(m.Total)+"。"
-		default:
-			it.Level, it.Title, it.Desc = "ok", "内存充足", "已用 "+fmtBytes(m.Used)+" / "+fmtBytes(m.Total)+"，可用 "+fmtBytes(m.Available)+"。"
-		}
-		items = append(items, it)
-	}
-
-	// 磁盘空间
+	// ---------- 硬盘与存储 ----------
+	storage := newGroup("storage", "硬盘与存储", "disk")
 	disks := diskUsages()
 	var worst *DiskUsage
 	for i := range disks {
-		// /boot 这种几百兆的分区天然占用高，不代表数据盘有风险
 		if disks[i].Mount == "/boot" || disks[i].Mount == "/boot/efi" {
 			continue
 		}
@@ -82,51 +147,181 @@ func checkupResult() CheckupResult {
 		}
 	}
 	if worst != nil {
-		it := CheckItem{ID: "space", Name: "存储空间", Value: ftoa(worst.Percent) + "%", Page: "disk"}
 		switch {
 		case worst.Percent >= 92:
-			it.Level, it.Title, it.Desc = "danger", "空间告急", worst.Mount+" 已用 "+ftoa(worst.Percent)+"%，仅剩 "+fmtBytes(worst.Avail)+"。"
+			storage.add(false, "danger", "space", fmtPct(worst.Percent)+" 空间即将写满",
+				worst.Mount+" 已用 "+fmtPct(worst.Percent)+"，仅剩 "+fmtBytes(worst.Avail)+"，建议尽快清理或扩容。", "disk", "")
 		case worst.Percent >= 82:
-			it.Level, it.Title, it.Desc = "warn", "空间偏紧", worst.Mount+" 已用 "+ftoa(worst.Percent)+"%，剩余 "+fmtBytes(worst.Avail)+"。"
+			storage.add(false, "warn", "space", "存储空间偏紧",
+				worst.Mount+" 已用 "+fmtPct(worst.Percent)+"，剩余 "+fmtBytes(worst.Avail)+"。", "disk", "")
 		default:
-			it.Level, it.Title, it.Desc = "ok", "空间充足", worst.Mount+" 已用 "+ftoa(worst.Percent)+"，剩余 "+fmtBytes(worst.Avail)+"。"
+			storage.add(true, "", "space", "", "", "", "")
 		}
-		items = append(items, it)
 	}
-
-	// 硬盘健康
 	devs := diskDevices()
-	badDisc := 0
 	var badNames []string
 	for _, d := range devs {
 		if d.Health == "warn" || d.Health == "fail" {
-			badDisc++
 			badNames = append(badNames, d.Name)
 		}
 	}
-	it := CheckItem{ID: "diskhealth", Name: "硬盘健康", Value: strconv.Itoa(len(devs)) + " 块", Page: "disk"}
-	if badDisc > 0 {
-		it.Level, it.Title, it.Desc = "warn", "硬盘需要留意", strings.Join(badNames, "、") + " 报告了寿命或健康告警，建议尽快备份。"
-	} else {
-		it.Level, it.Title, it.Desc = "ok", "硬盘健康", "共 "+strconv.Itoa(len(devs))+" 块存储设备，未发现异常。"
+	if len(devs) > 0 {
+		if len(badNames) > 0 {
+			storage.add(false, "warn", "diskhealth", "硬盘报告健康告警",
+				strings.Join(badNames, "、")+" 的 SMART 指标异常，建议立即备份并准备更换。", "disk", "")
+		} else {
+			storage.add(true, "", "diskhealth", "", "", "", "")
+		}
 	}
-	items = append(items, it)
 
-	// 系统服务
+	// ---------- 系统运行 ----------
+	system := newGroup("system", "系统运行", "cpu")
+	if t := maxTemp(); t > 0 {
+		switch {
+		case t >= 78:
+			system.add(false, "danger", "temp", "CPU 温度过高",
+				"当前 "+ftoa(t)+"℃，可能触发降频，检查散热与风道。", "hardware", "")
+		case t >= 66:
+			system.add(false, "warn", "temp", "CPU 温度偏高",
+				"当前 "+ftoa(t)+"，高负载时注意散热。", "hardware", "")
+		default:
+			system.add(true, "", "temp", "", "", "", "")
+		}
+	}
+	if m := readMemInfo(); m.Total > 0 {
+		switch {
+		case m.Percent >= 90:
+			system.add(false, "danger", "mem", "内存接近耗尽",
+				"已用 "+fmtBytes(m.Used)+" / "+fmtBytes(m.Total)+"，系统可能开始使用交换分区。", "services", "")
+		case m.Percent >= 78:
+			system.add(false, "warn", "mem", "内存占用偏高",
+				"已用 "+fmtBytes(m.Used)+" / "+fmtBytes(m.Total)+"。", "services", "")
+		default:
+			system.add(true, "", "mem", "", "", "", "")
+		}
+	}
 	failed := failedServices()
-	it = CheckItem{ID: "services", Name: "系统服务", Value: strconv.Itoa(len(failed)) + " 个异常", Page: "services"}
 	if len(failed) > 0 {
 		more := ""
 		if len(failed) > 4 {
 			more = " 等 " + strconv.Itoa(len(failed)) + " 个"
 		}
-		it.Level, it.Title, it.Desc = "warn", "有服务处于失败状态", "失败的单元：" + strings.Join(head(failed, 4), "、") + more + "。"
+		system.add(false, "warn", "services", strconv.Itoa(len(failed))+" 个服务启动失败",
+			"失败的单元："+strings.Join(head(failed, 4), "、")+more+"。", "services", "")
 	} else {
-		it.Level, it.Title, it.Desc = "ok", "服务运行正常", "systemd 没有失败的单元。"
+		system.add(true, "", "services", "", "", "", "")
 	}
-	items = append(items, it)
+	up := uptimeSeconds()
+	if up > 0 && up < 300 {
+		system.add(false, "info", "uptime", "系统刚重启不久",
+			"已连续运行 "+durationText(time.Duration(up)*time.Second)+"，如果这不是你主动重启的，建议查一下日志。", "hardware", "")
+	} else {
+		system.add(true, "", "uptime", "", "", "", "")
+	}
+	zombies := zombieCount()
+	if zombies > 0 {
+		system.add(false, "info", "zombie", "存在僵尸进程",
+			"有 "+strconv.Itoa(zombies)+" 个僵尸进程，通常无害，重启对应服务即可回收。", "services", "")
+	} else {
+		system.add(true, "", "zombie", "", "", "", "")
+	}
 
-	// Docker
+	// ---------- 安全防护 ----------
+	security := newGroup("security", "安全防护", "shield")
+	sudoLines := nopasswdRules()
+	if len(sudoLines) > 0 {
+		anyCommand := false
+		for _, l := range sudoLines {
+			if strings.Contains(strings.ToUpper(l), "ALL") {
+				anyCommand = true
+			}
+		}
+		if anyCommand {
+			security.add(false, "danger", "sudo", "存在高危 sudo 配置（NOPASSWD）",
+				"任意命令都配置了免密提权，本机进程可直接获得 root 权限，建议只对必要命令开放免密。", "security", "")
+		} else {
+			security.add(false, "warn", "sudo", "存在免密 sudo 配置",
+				"部分命令配置了免密执行，确认这些命令无法被用来提权。", "security", "")
+		}
+	} else {
+		security.add(true, "", "sudo", "", "", "", "")
+	}
+	ssh := sshConfig()
+	if ssh.RootLogin {
+		security.add(false, "warn", "sshroot", "SSH 允许 root 直接登录",
+			"建议关闭 root 远程登录，改用普通账号登录后再提权。", "security", "")
+	} else {
+		security.add(true, "", "sshroot", "", "", "", "")
+	}
+	if ssh.PasswordAuth {
+		security.add(false, "warn", "sshpass", "SSH 开启密码认证",
+			"密码可被暴力破解，建议改用密钥登录并关闭密码认证。", "security", "")
+	} else {
+		security.add(true, "", "sshpass", "", "", "", "")
+	}
+	fw := firewallState()
+	if !fw.Active {
+		security.add(false, "warn", "firewall", "没有生效的防火墙规则",
+			"系统未启用过滤规则，局域网内任何设备都能访问已监听端口。", "security", "")
+	} else {
+		security.add(true, "", "firewall", "", "", "", "")
+	}
+	ports := listeningPorts()
+	exposed := 0
+	for _, p := range ports {
+		if p.Addr == "0.0.0.0" || p.Addr == "::" || p.Addr == "*" {
+			exposed++
+		}
+	}
+	if exposed > 30 {
+		security.add(false, "info", "ports", strconv.Itoa(exposed)+" 个端口对外监听",
+			"较多端口监听在所有网卡上，确认是否都需要对外。", "network", "")
+	} else {
+		security.add(true, "", "ports", "", "", "", "")
+	}
+	if accs := accounts(); len(accs) > 1 {
+		var names []string
+		for _, a := range accs {
+			names = append(names, a.Name)
+		}
+		security.add(false, "info", "shell", "以下账号拥有登录 Shell",
+			strings.Join(head(names, 4), "、")+"，建议仅保留运维需要的账号，其余改为 nologin。", "security", "")
+	} else {
+		security.add(true, "", "shell", "", "", "", "")
+	}
+
+	// ---------- 数据安全 ----------
+	data := newGroup("data", "数据安全", "layers")
+	if hasRaid() {
+		data.add(true, "", "raid", "", "", "", "")
+	} else {
+		data.add(false, "info", "raid", "没有冗余保护",
+			"未检测到 RAID 或多副本卷，单盘故障会直接丢失数据。", "disk", "")
+	}
+	if hasBackupTask() {
+		data.add(true, "", "backup", "", "", "", "")
+	} else {
+		data.add(false, "info", "backup", "未配置自动备份",
+			"没有找到备份或快照计划任务，误删与勒索软件都无法恢复。", "disk", "")
+	}
+	wearHigh := 0
+	for _, d := range devs {
+		if strings.Contains(d.Wear, "%") {
+			v, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(d.Wear), "%"))
+			if v >= 80 {
+				wearHigh++
+			}
+		}
+	}
+	if wearHigh > 0 {
+		data.add(false, "warn", "wear", strconv.Itoa(wearHigh)+" 块硬盘寿命将尽",
+			"写入量已接近设计寿命，提前规划更换。", "disk", "")
+	} else {
+		data.add(true, "", "wear", "", "", "", "")
+	}
+
+	// ---------- 应用服务 ----------
+	app := newGroup("app", "应用服务", "grid")
 	if dockerAvailable() {
 		cs := dockerContainers()
 		exited := 0
@@ -135,111 +330,162 @@ func checkupResult() CheckupResult {
 				exited++
 			}
 		}
-		it = CheckItem{ID: "docker", Name: "Docker", Value: strconv.Itoa(len(cs)) + " 个容器", Page: "docker"}
 		if exited > 0 {
-			it.Level, it.Title, it.Desc = "warn", strconv.Itoa(exited)+" 个容器未运行", "容器已退出，若不是刻意停止，建议查看日志。"
+			app.add(false, "warn", "docker", strconv.Itoa(exited)+" 个容器未运行",
+				"容器已退出，若不是刻意停止，建议查看日志。", "docker", "")
 		} else {
-			it.Level, it.Title, it.Desc = "ok", "容器全部正常", "共 "+strconv.Itoa(len(cs))+" 个容器。"
-		}
-		items = append(items, it)
-	}
-
-	// SSH 安全
-	ssh := sshConfig()
-	it = CheckItem{ID: "ssh", Name: "SSH 安全", Value: sshLevelText(ssh), Page: "security"}
-	if ssh.RootLogin || ssh.PasswordAuth {
-		it.Level = "warn"
-		var bits []string
-		if ssh.RootLogin {
-			bits = append(bits, "允许 root 直接登录")
-		}
-		if ssh.PasswordAuth {
-			bits = append(bits, "开启密码登录")
-		}
-		it.Title, it.Desc = "SSH 配置可以更严", strings.Join(bits, "，")+"。建议改用密钥登录并禁止 root 远程登录。"
-	} else {
-		it.Level, it.Title, it.Desc = "ok", "SSH 配置良好", "已禁止 root 直接登录，使用密钥认证。"
-	}
-	items = append(items, it)
-
-	// 防火墙
-	fw := firewallState()
-	it = CheckItem{ID: "firewall", Name: "防火墙", Value: fw.Label, Page: "security"}
-	if !fw.Active {
-		it.Level, it.Title, it.Desc = "warn", "未检测到防火墙规则", "系统没有生效的过滤规则，暴露在局域网的端口都可被访问。"
-	} else {
-		it.Level, it.Title, it.Desc = "ok", "防火墙已启用", "当前共有 "+strconv.Itoa(fw.Rules)+" 条过滤规则。"
-	}
-	items = append(items, it)
-
-	// 对外监听端口
-	ports := listeningPorts()
-	exposed := 0
-	for _, p := range ports {
-		if p.Addr == "0.0.0.0" || p.Addr == "::" || p.Addr == "*" {
-			exposed++
+			app.add(true, "", "docker", "", "", "", "")
 		}
 	}
-	it = CheckItem{ID: "ports", Name: "监听端口", Value: strconv.Itoa(exposed) + " 个对外", Page: "network"}
-	if exposed > 12 {
-		it.Level, it.Title, it.Desc = "warn", "对外端口较多", "有 "+strconv.Itoa(exposed)+" 个端口监听在所有网卡上，确认是否都需要对外。"
+	if upd := upgradableCount(); upd > 0 {
+		app.add(false, "info", "update", strconv.Itoa(upd)+" 个组件可更新",
+			"包管理器报告 "+strconv.Itoa(upd)+" 个可更新的软件包。", "settings", "")
 	} else {
-		it.Level, it.Title, it.Desc = "ok", "端口暴露可控", "共 "+strconv.Itoa(len(ports))+" 个监听端口，其中 "+strconv.Itoa(exposed)+" 个对外。"
+		app.add(true, "", "update", "", "", "", "")
 	}
-	items = append(items, it)
+	// 参考应用把「消息渠道」算在应用服务里；本地版暂未内置推送，固定提示一条。
+	app.add(false, "info", "notify", "还没有可用的消息渠道",
+		"体检发现问题后无法主动通知你，去通知中心可以查看系统已有的提醒记录。", "notice", "")
 
-	// 系统更新
-	upd := upgradableCount()
-	it = CheckItem{ID: "update", Name: "系统更新", Value: strconv.Itoa(upd) + " 个可更新", Page: "settings"}
-	if upd > 0 {
-		it.Level, it.Title, it.Desc = "info", "有可用更新", "包管理器报告 "+strconv.Itoa(upd)+" 个可更新的软件包。"
-	} else {
-		it.Level, it.Title, it.Desc = "ok", "系统为最新", "没有待安装的更新。"
+	groups := []CheckGroup{storage.build(), system.build(), security.build(), data.build(), app.build()}
+
+	// ---------- 汇总 ----------
+	total, okCount, warns, infos, fixes := 0, 0, 0, 0, 0
+	sum := 0
+	focus := []CheckIssue{}
+	for _, g := range groups {
+		total += g.Total
+		okCount += g.Passed
+		sum += g.Score
+		for _, is := range g.Issues {
+			switch is.Level {
+			case "danger", "warn":
+				warns++
+				if len(focus) < 3 {
+					focus = append(focus, is)
+				}
+			default:
+				infos++
+			}
+			if is.Level != "info" {
+				fixes++
+			}
+		}
 	}
-	items = append(items, it)
-
-	// 运行时长 / 稳定性
-	up := uptimeSeconds()
-	it = CheckItem{ID: "uptime", Name: "运行状态", Value: durationText(time.Duration(up) * time.Second), Page: "hardware"}
-	zombies := zombieCount()
-	if zombies > 0 {
-		it.Level, it.Title, it.Desc = "info", "存在僵尸进程", "有 "+strconv.Itoa(zombies)+" 个僵尸进程，通常无害，重启对应服务即可回收。"
-	} else {
-		it.Level, it.Title, it.Desc = "ok", "运行稳定", "系统已连续运行 "+durationText(time.Duration(up)*time.Second)+"，无异常进程。"
+	score := sum / len(groups)
+	level, levelText := "pass", "良好"
+	switch {
+	case score >= 90:
+		levelText = "优秀"
+	case score >= 75:
+		level, levelText = "warn", "良好"
+	case score >= 60:
+		level, levelText = "warn", "需关注"
+	default:
+		level, levelText = "danger", "风险较高"
 	}
-	items = append(items, it)
 
-	// 评分
+	// 兼容字段：扁平 Items + 计数
+	items := []CheckItem{}
 	counts := map[string]int{"ok": 0, "warn": 0, "danger": 0, "info": 0}
-	penalty := 0
-	for _, it := range items {
-		counts[it.Level]++
-		switch it.Level {
-		case "danger":
-			penalty += 14
-		case "warn":
-			penalty += 6
-		case "info":
-			penalty += 1
+	for _, g := range groups {
+		for _, is := range g.Issues {
+			counts[is.Level]++
+			items = append(items, CheckItem{ID: is.ID, Name: is.Name, Level: is.Level,
+				Value: g.Name, Title: is.Name, Desc: is.Desc, Page: is.Page, Fix: is.Fix})
 		}
 	}
-	score := 100 - penalty
-	if score < 30 {
-		score = 30
+	counts["ok"] = okCount
+
+	return CheckupResult{
+		Score: score, Level: level, LevelText: levelText,
+		Time: time.Now().Unix(), Duration: time.Since(start).Round(time.Millisecond).String(),
+		Checks: total, Warns: warns, Infos: infos, Fixes: fixes,
+		Groups: groups, Focus: focus, Items: items, Counts: counts,
 	}
-	level := "ok"
-	if counts["danger"] > 0 {
-		level = "danger"
-	} else if counts["warn"] > 0 {
-		level = "warn"
-	}
-	res := CheckupResult{
-		Score: score, Level: level, Time: time.Now().Unix(),
-		Duration: time.Since(start).Round(time.Millisecond).String(),
-		Items:    items, Counts: counts,
-	}
-	return res
 }
+
+// nopasswdRules 读取 sudoers 里所有含 NOPASSWD 的有效行。
+func nopasswdRules() []string {
+	files := []string{"/etc/sudoers"}
+	if ents, err := os.ReadDir("/etc/sudoers.d"); err == nil {
+		for _, e := range ents {
+			if e.IsDir() {
+				continue
+			}
+			files = append(files, "/etc/sudoers.d/"+e.Name())
+		}
+	}
+	var out []string
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			t := strings.TrimSpace(line)
+			if t == "" || strings.HasPrefix(t, "#") {
+				continue
+			}
+			if strings.Contains(t, "NOPASSWD") {
+				out = append(out, t)
+			}
+		}
+	}
+	return out
+}
+
+// hasRaid 判断是否存在 md RAID 或 zfs 冗余池。
+func hasRaid() bool {
+	if b, err := os.ReadFile("/proc/mdstat"); err == nil {
+		s := string(b)
+		if strings.Contains(s, "raid1") || strings.Contains(s, "raid5") ||
+			strings.Contains(s, "raid6") || strings.Contains(s, "raid10") {
+			return true
+		}
+	}
+	if out, err := runCmd("zpool", "list", "-H", "-o", "name"); err == nil && strings.TrimSpace(out) != "" {
+		return true
+	}
+	return false
+}
+
+// hasBackupTask 粗略判断有没有备份/快照类定时任务。
+func hasBackupTask() bool {
+	needles := []string{"backup", "snapshot", "btrfs", "restic", "borg"}
+	check := func(s string) bool {
+		l := strings.ToLower(s)
+		for _, n := range needles {
+			if strings.Contains(l, n) {
+				return true
+			}
+		}
+		return false
+	}
+	if out, _ := runCmd("systemctl", "list-timers", "--all", "--no-pager", "--no-legend"); check(out) {
+		return true
+	}
+	if b, err := os.ReadFile("/etc/crontab"); err == nil && check(string(b)) {
+		return true
+	}
+	if ents, err := os.ReadDir("/etc/cron.d"); err == nil {
+		for _, e := range ents {
+			if b, err := os.ReadFile("/etc/cron.d/" + e.Name()); err == nil && check(string(b)) {
+				return true
+			}
+		}
+	}
+	if ents, err := os.ReadDir("/var/spool/cron/crontabs"); err == nil {
+		for _, e := range ents {
+			if b, err := os.ReadFile("/var/spool/cron/crontabs/" + e.Name()); err == nil && check(string(b)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func fmtPct(v float64) string { return ftoa(v) + "%" }
 
 func head(l []string, n int) []string {
 	if len(l) > n {
@@ -256,7 +502,7 @@ func checkupSummary() CheckupSummary {
 		return CheckupSummary{Score: -1}
 	}
 	return CheckupSummary{Score: c.Score, Level: c.Level, Time: c.Time,
-		Issues: c.Counts["warn"] + c.Counts["danger"]}
+		Issues: c.Warns}
 }
 
 type CheckupSummary struct {
@@ -294,7 +540,7 @@ func persistCheck(res *CheckupResult) {
 		_ = json.Unmarshal(hb, &hist)
 	}
 	hist = append([]CheckupSummary{{Score: res.Score, Level: res.Level, Time: res.Time,
-		Issues: res.Counts["warn"] + res.Counts["danger"]}}, hist...)
+		Issues: res.Warns}}, hist...)
 	if len(hist) > 30 {
 		hist = hist[:30]
 	}

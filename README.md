@@ -41,7 +41,7 @@ xiaofeiniu/
 ├── cmd/                  # fnOS 生命周期脚本（start/stop/status + 安装/升级回调）
 ├── config/               # privilege（root 运行）、resource
 ├── app/                  # 安装后落到 /var/apps/com.yi.xiaofeiniu/target
-│   ├── bin/xiaofeiniu    # 交叉编译产物（构建时生成）
+│   ├── bin/xiaofeiniu-*  # 交叉编译产物：arm64 / amd64（构建时生成）
 │   └── ui/               # 桌面入口配置与图标
 ├── src/                  # 后端源码
 │   ├── main.go           # 路由、网关前缀剥离、静态资源
@@ -68,11 +68,14 @@ xiaofeiniu/
 需要 Go 1.23+ 与飞牛官方打包工具 [fnpack](https://developer.fnnas.com/)（本机路径 `D:\Program Files\fnpack\fnpack`）。
 
 ```bash
-ARCH=arm64 bash scripts/build.sh     # aarch64 设备（本项目实测环境）
-ARCH=amd64 bash scripts/build.sh     # x86_64 设备
+bash scripts/build.sh                # 默认双架构：arm64 + amd64，打成一个包
+ARCH=arm64 bash scripts/build.sh     # 只编单个架构（调试用）
 ```
 
-产物：`com.yi.xiaofeiniu.fpk`。
+一个 `.fpk` 里同时带 `bin/xiaofeiniu-arm64` 和 `bin/xiaofeiniu-amd64`，
+启动脚本按 `uname -m` 自动挑选，arm 与 x86 设备装同一个包即可。
+
+产物：`com.yi.xiaofeiniu.fpk`（双架构约 6.2MB）。
 
 ## 安装
 

@@ -396,6 +396,62 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  if (act === 'ck-only') { return; } // 由 change 事件处理，避免重复渲染
+  if (act === 'ck-toggle') {
+    const k = t.dataset.key;
+    S.ckFold = S.ckFold || {};
+    S.ckFold[k] = !S.ckFold[k];
+    drawCheckup(S.checkup, S.ckHistory || []);
+    return;
+  }
+  if (act === 'ck-report') {
+    if (!S.checkup) { toast('先体检一次再生成报告'); return; }
+    const day = new Date().toISOString().slice(0, 10);
+    downloadText('飞牛面板-体检验收报告-' + day + '.md', ckReportText(S.checkup));
+    toast('报告已生成，检查下载目录');
+    return;
+  }
+  if (act === 'ck-ai') {
+    if (!S.checkup) { toast('先体检一次'); return; }
+    modal('体检结论解读', ckAiText(S.checkup));
+    return;
+  }
+  if (act === 'ck-plan') {
+    if (!S.checkup) { toast('先体检一次'); return; }
+    const rows = [];
+    for (const g of S.checkup.groups || []) for (const i of g.issues || []) if (i.level !== 'info') rows.push({ g, i });
+    modal('可以顺手处理的 ' + rows.length + ' 项',
+      rows.length ? rows.map(({ g, i }) => `<div style="padding:10px 0;border-bottom:1px dashed #eef0f4">
+        <div style="font-weight:500">${esc(i.name)}</div>
+        <div class="tiny muted" style="margin-top:4px;line-height:1.7">${esc(i.desc)}</div>
+        <div class="tiny" style="margin-top:6px;color:var(--brand);cursor:pointer" data-act="nav" data-page="${i.page}">前往「${esc(g.name)}」处理 ›</div>
+      </div>`).join('') : '<div class="empty">没有需要处理的项</div>');
+    return;
+  }
+  if (act === 'ck-env') {
+    const box = $('#ckEnv');
+    if (!box) return;
+    if (!box.hidden) { box.hidden = true; t.textContent = '展开'; return; }
+    box.hidden = false;
+    t.textContent = '收起';
+    if (box.dataset.loaded) return;
+    box.innerHTML = '<div class="empty">正在读取…</div>';
+    try {
+      const a = await api('/api/about');
+      box.innerHTML =
+        kvRow('主机名', esc(a.host)) +
+        kvRow('系统', esc(a.os) + ' · 内核 ' + esc(a.kernel)) +
+        kvRow('架构', esc(a.arch)) +
+        kvRow('处理器', a.cores + ' 核') +
+        kvRow('内存', esc(a.mem)) +
+        kvRow('本次检查耗时', esc((S.checkup || {}).duration || '—'));
+      box.dataset.loaded = '1';
+    } catch (err) {
+      box.innerHTML = '<div class="chip danger">读取失败：' + esc(err.message) + '</div>';
+    }
+    return;
+  }
+
   if (act === 'diag-tab') { S.diagTab = t.dataset.tab; S.diagResult = null; render(); return; }
   if (act === 'diag-fill') { const i = $('#diagTarget'); if (i) i.value = t.dataset.v; return; }
   if (act === 'diag-run') {
@@ -489,9 +545,35 @@ document.addEventListener('click', async (e) => {
 });
 
 document.addEventListener('change', async (e) => {
+  const only = e.target.closest('[data-act="ck-only"]');
+  if (only) { S.ckOnly = only.checked; drawCheckup(S.checkup, S.ckHistory || []); return; }
   const t = e.target.closest('[data-act="clean-sel"]');
   if (t) { S.cleanSel[t.dataset.id] = t.checked; drawCleanup(S.data.clean); }
 });
+
+// 体检结论的本地解读：不联网、不外传，按评分和问题项拼一段人话
+function ckAiText(rep) {
+  const out = [];
+  out.push('本次体检 ' + rep.score + ' 分，结论是「' + rep.level_text + '」。共检查 ' + rep.checks +
+    ' 项，其中 ' + rep.warns + ' 项需要关注、' + rep.infos + ' 项提示。');
+  const weak = (rep.groups || []).filter((g) => g.status !== 'pass').sort((a, b) => a.score - b.score);
+  if (weak.length) {
+    const top = weak[0];
+    const first = (top.issues || [])[0];
+    out.push('最该先动的是「' + top.name + '」，只有 ' + top.score + ' 分。' +
+      (first ? first.name + '——' + first.desc : ''));
+    if (weak.length > 1) {
+      out.push('其次是 ' + weak.slice(1).map((g) => g.name + '（' + g.score + ' 分）').join('、') + '。');
+    }
+  } else {
+    out.push('五个维度全部通过，保持现状即可，建议把体检养成每周一次的习惯。');
+  }
+  const todos = [];
+  for (const g of rep.groups || []) for (const i of g.issues || []) if (i.level !== 'info') todos.push(i.name);
+  if (todos.length) out.push('如果只做一件事，先做这条：' + todos[0] + '。');
+  out.push('以上结论由本机规则生成，没有把任何数据发到外部。');
+  return out.map((x) => '<p style="margin:0 0 10px;line-height:1.85">' + esc(x) + '</p>').join('');
+}
 
 window.addEventListener('hashchange', () => {
   const p = pageFromHash();

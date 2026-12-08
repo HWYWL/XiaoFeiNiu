@@ -7,10 +7,20 @@ LOG_FILE="${TRIM_PKGVAR}/info.log"
 PID_FILE="${TRIM_PKGVAR}/app.pid"
 
 APP_ROOT="${TRIM_APPDEST:-/var/apps/com.yi.xiaofeiniu/target}"
-BIN="${APP_ROOT}/bin/xiaofeiniu"
+BIN_DIR="${APP_ROOT}/bin"
 DATA_DIR="${TRIM_PKGVAR}/data"
 SOCK_PATH="${APP_ROOT}/app.sock"
 PORT="${XF_PORT:-38090}"
+
+# 一个包装两个架构的二进制，启动时按本机架构挑
+ARCH_TAG="$(uname -m)"
+case "${ARCH_TAG}" in
+    x86_64|amd64)  BIN="${BIN_DIR}/xiaofeiniu-amd64" ;;
+    aarch64|arm64) BIN="${BIN_DIR}/xiaofeiniu-arm64" ;;
+    *)             BIN="${BIN_DIR}/xiaofeiniu-${ARCH_TAG}" ;;
+esac
+# 兼容单架构老包
+[ -x "${BIN}" ] || BIN="${BIN_DIR}/xiaofeiniu"
 
 mkdir -p "${DATA_DIR}" 2>/dev/null
 

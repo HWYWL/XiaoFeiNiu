@@ -1,30 +1,34 @@
 #!/bin/bash
-# 打 fnOS 应用包：编译后端 -> 组装 payload -> fnpack build
-#   ./scripts/build.sh              # 默认 arm64（飞牛设备常见架构）
-#   ARCH=amd64 ./scripts/build.sh   # x86_64 设备
+# 打 fnOS 应用包：编译后端（默认 arm64 + amd64 双架构）-> 组装 payload -> fnpack build
+#   ./scripts/build.sh                    # 双架构，一个包装两套二进制
+#   ARCH=arm64 ./scripts/build.sh         # 只编单架构（调试用）
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-ARCH="${ARCH:-arm64}"
+ARCHS="${ARCH:-arm64 amd64}"
 VERSION=$(grep -E '^version' manifest | head -1 | cut -d= -f2 | tr -d ' ')
 BUILD=$(date '+%Y%m%d-%H%M')
 FNPACK="${FNPACK:-fnpack}"
 
-echo "==> 编译后端 (linux/$ARCH) v${VERSION} build ${BUILD}"
 mkdir -p app/bin
-cd src
-CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" \
-  go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.buildNum=${BUILD}" \
-  -o "$ROOT/app/bin/xiaofeiniu" .
-cd "$ROOT"
-
-echo "==> 检查 payload"
-chmod +x app/bin/xiaofeiniu
-ls -lh app/bin/xiaofeiniu
+for ARCH in $ARCHS; do
+  echo "==> 编译后端 (linux/$ARCH) v${VERSION} build ${BUILD}"
+  (
+    cd src
+    CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" \
+      go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.buildNum=${BUILD}" \
+      -o "$ROOT/app/bin/xiaofeiniu-${ARCH}" .
+  )
+  chmod +x "$ROOT/app/bin/xiaofeiniu-${ARCH}"
+  ls -lh "$ROOT/app/bin/xiaofeiniu-${ARCH}"
+done
 
 echo "==> 打包"
+# 清掉历史单架构产物，避免混进包里
+rm -f app/bin/xiaofeiniu
+ls -lh app/bin/
 if [ -x "$FNPACK" ] || command -v "$FNPACK" >/dev/null 2>&1; then
   "$FNPACK" build --nosign -d "$ROOT" || "$FNPACK" build -d "$ROOT"
   ls -lh ./*.fpk 2>/dev/null || true
