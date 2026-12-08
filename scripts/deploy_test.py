@@ -1,10 +1,21 @@
-"""把测试构建推到 NAS 并以 0.0.0.0:38090 起一个临时实例，方便浏览器验收。"""
+"""把测试构建推到 NAS 并以 0.0.0.0:38090 起一个临时实例，方便浏览器验收。
+
+凭据从环境变量读取，不要写进仓库：
+    NAS_HOST=192.168.1.10 NAS_USER=admin NAS_PWD=*** python scripts/deploy_test.py
+"""
+import os
 import sys
 
 import paramiko
 
-HOST, USER, PWD = "172.16.10.127", "yi", "REDACTED"
-LOCAL = r"E:\GitHub\xiaofeiniu\app\bin\xiaofeiniu"
+HOST = os.environ.get("NAS_HOST", "")
+USER = os.environ.get("NAS_USER", "root")
+PWD = os.environ.get("NAS_PWD", "")
+LOCAL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     "app", "bin", "xiaofeiniu")
+
+if not HOST or not PWD:
+    sys.exit("请先设置 NAS_HOST / NAS_USER / NAS_PWD 环境变量")
 
 ssh = paramiko.SSHClient()
 ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
