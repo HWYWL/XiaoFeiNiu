@@ -53,6 +53,20 @@ button { font-family: inherit; }
 .brand-name small { display: block; font-size: 10.5px; font-weight: 400; color: var(--text-3); letter-spacing: .3px; }
 
 .sidebar-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+
+/* 飞牛桌面窗口里已经有应用标题，页面内的品牌头隐藏，避免出现两个"小飞牛" */
+.in-frame .brand { display: none; }
+.in-frame .sidebar { padding-top: 14px; }
+
+/* 切页骨架屏 */
+.skel { padding: 4px 2px; }
+.skel-h { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.skel-bar { background: #e9ebef; border-radius: 5px; animation: skelPulse 1.2s ease-in-out infinite; }
+.skel-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
+.skel-card { height: 84px; background: #fff; border: 1px solid var(--border); border-radius: 8px; animation: skelPulse 1.2s ease-in-out infinite; }
+.skel-block { height: 220px; background: #fff; border: 1px solid var(--border); border-radius: 8px; animation: skelPulse 1.2s ease-in-out infinite; }
+.skel-hint { margin-top: 14px; text-align: center; font-size: 12.5px; color: var(--text-3); }
+@keyframes skelPulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 .sidebar-nav::-webkit-scrollbar { width: 6px; }
 .sidebar-nav::-webkit-scrollbar-thumb { background: #d9dce1; border-radius: 3px; }
 

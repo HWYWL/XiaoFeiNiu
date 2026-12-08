@@ -1,15 +1,50 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
-	"encoding/json"
 	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+// Docker 命令行在 ARM 上很慢（docker info / system df 各要 1~2 秒），
+// 而首页 5 秒轮询一次概览，全部实时执行会拖到 7 秒以上。
+// 这里对"变化不频繁"的结果做短 TTL 缓存，写操作后再主动失效。
+var (
+	dkAvailMu  sync.Mutex
+	dkAvailAt  time.Time
+	dkAvailVal bool
+
+	dkDiskMu  sync.Mutex
+	dkDiskAt  time.Time
+	dkDiskVal map[string]any
+
+	dkSumMu  sync.Mutex
+	dkSumAt  time.Time
+	dkSumVal DockerSummary
+
+	dkPageMu  sync.Mutex
+	dkPageAt  time.Time
+	dkPageVal map[string]any
+)
+
+// invalidateDockerCache 在启停容器、清理镜像等写操作后调用。
+func invalidateDockerCache() {
+	dkDiskMu.Lock()
+	dkDiskAt = time.Time{}
+	dkDiskMu.Unlock()
+	dkSumMu.Lock()
+	dkSumAt = time.Time{}
+	dkSumMu.Unlock()
+	dkPageMu.Lock()
+	dkPageAt = time.Time{}
+	dkPageMu.Unlock()
+}
 
 // cnStatus 把 docker 的英文状态（Up 33 hours / Exited (0) 2 days ago）译成中文。
 func cnStatus(s string) string {
@@ -68,27 +103,36 @@ type Container struct {
 	Uptime  string `json:"uptime"`
 	CPU     string `json:"cpu"`
 	Mem     string `json:"mem"`
+	// 只在服务端用来算编排项目，不下发前端
+	Labels string `json:"-"`
 }
 
 type DockerSummary struct {
-	Running  int    `json:"running"`
-	Total    int    `json:"total"`
-	Projects int    `json:"projects"`
-	Images   int    `json:"images"`
-	Updates  int    `json:"updates"`
-	ImgText  string `json:"img_text"`
-	BuildText string `json:"build_text"`
-	CtrText  string `json:"ctr_text"`
-	ImgReclaim string `json:"img_reclaim"`
+	Running      int    `json:"running"`
+	Total        int    `json:"total"`
+	Projects     int    `json:"projects"`
+	Images       int    `json:"images"`
+	Updates      int    `json:"updates"`
+	ImgText      string `json:"img_text"`
+	BuildText    string `json:"build_text"`
+	CtrText      string `json:"ctr_text"`
+	ImgReclaim   string `json:"img_reclaim"`
 	BuildReclaim string `json:"build_reclaim"`
-	DataCount string `json:"data_count"`
+	DataCount    string `json:"data_count"`
 }
 
 func dockerAvailable() bool {
 	if _, err := exec.LookPath("docker"); err != nil {
 		return false
 	}
-	return exec.Command("docker", "info", "--format", "{{.ServerVersion}}").Run() == nil
+	dkAvailMu.Lock()
+	defer dkAvailMu.Unlock()
+	if time.Since(dkAvailAt) < 30*time.Second {
+		return dkAvailVal
+	}
+	dkAvailVal = exec.Command("docker", "info", "--format", "{{.ServerVersion}}").Run() == nil
+	dkAvailAt = time.Now()
+	return dkAvailVal
 }
 
 func dockerContainers() []Container {
@@ -117,22 +161,27 @@ func dockerContainers() []Container {
 			Ports:   m["Ports"],
 			Created: m["RunningFor"],
 			Project: m["Label"],
+			Labels:  m["Labels"],
 		}
 		if c.State == "running" {
 			c.Uptime = c.Status
 		}
 		rows = append(rows, c)
 	}
-	// 统计编排项目：靠 compose 项目标签
-	out2, _ := exec.Command("docker", "ps", "-a", "--format", "{{.Label \"com.docker.compose.project\"}}").Output()
-	proj := map[string]bool{}
-	for _, l := range strings.Split(string(out2), "\n") {
-		if s := strings.TrimSpace(l); s != "" {
-			proj[s] = true
-		}
-	}
+	// 编排项目从同一次 docker ps 的 Labels 里取，不再多跑一条命令
+	// （这台机器 docker ps 要 2 秒，多跑一次就是 2 秒）
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
 	return rows
+}
+
+// projectOf 从 Labels（"k=v,k2=v2"）里取出 compose 项目名
+func projectOf(labels string) string {
+	for _, kv := range strings.Split(labels, ",") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(kv), "com.docker.compose.project="); ok {
+			return v
+		}
+	}
+	return ""
 }
 
 func short(id string) string {
@@ -172,58 +221,93 @@ func dockerImages() []map[string]any {
 }
 
 func dockerDisk() map[string]any {
+	dkDiskMu.Lock()
+	if time.Since(dkDiskAt) < 15*time.Second && dkDiskVal != nil {
+		v := dkDiskVal
+		dkDiskMu.Unlock()
+		return v
+	}
+	dkDiskMu.Unlock()
 	res := map[string]any{}
-	if !dockerAvailable() {
-		return res
-	}
-	out, err := exec.Command("docker", "system", "df", "--format", "{{json .}}").Output()
-	if err != nil {
-		return res
-	}
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		var m map[string]string
-		if json.Unmarshal([]byte(line), &m) != nil {
-			continue
-		}
-		key := strings.ToLower(m["Type"])
-		res[key] = map[string]any{
-			"total":   m["TotalCount"],
-			"active":  m["Active"],
-			"size":    m["Size"],
-			"reclaim": m["Reclaimable"],
+	if dockerAvailable() {
+		if out, err := exec.Command("docker", "system", "df", "--format", "{{json .}}").Output(); err == nil {
+			for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+				if strings.TrimSpace(line) == "" {
+					continue
+				}
+				var m map[string]string
+				if json.Unmarshal([]byte(line), &m) != nil {
+					continue
+				}
+				key := strings.ToLower(m["Type"])
+				res[key] = map[string]any{
+					"total":   m["TotalCount"],
+					"active":  m["Active"],
+					"size":    m["Size"],
+					"reclaim": m["Reclaimable"],
+				}
+			}
 		}
 	}
+	dkDiskMu.Lock()
+	dkDiskVal, dkDiskAt = res, time.Now()
+	dkDiskMu.Unlock()
 	return res
 }
 
+// dockerSummary 只返回后台算好的快照，任何请求都不会阻塞。
+// 首次调用若还没算出来，返回空结构，前端下一轮轮询就会补上。
 func dockerSummary() DockerSummary {
-	cs := dockerContainers()
+	dkSumMu.Lock()
+	v := dkSumVal
+	dkSumMu.Unlock()
+	return v
+}
+
+func refreshDockerSummary() {
+	v := buildDockerSummary()
+	dkSumMu.Lock()
+	dkSumVal, dkSumAt = v, time.Now()
+	dkSumMu.Unlock()
+}
+
+// startDockerSampler 后台每 10 秒刷新一次 Docker 概览。
+// docker ps / system df 在这台 ARM 机器上各要 2 秒，放在请求里必然卡首页。
+func startDockerSampler() {
+	go func() {
+		refreshDockerSummary()
+		t := time.NewTicker(10 * time.Second)
+		defer t.Stop()
+		for range t.C {
+			refreshDockerSummary()
+		}
+	}()
+}
+
+func buildDockerSummary() DockerSummary {
+	// docker ps / docker system df 各要 2 秒，串起来就是 4 秒；并发跑压到 2 秒
+	var cs []Container
+	var df map[string]any
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); cs = dockerContainers() }()
+	go func() { defer wg.Done(); df = dockerDisk() }()
+	wg.Wait()
+
 	s := DockerSummary{Total: len(cs)}
 	proj := map[string]bool{}
 	for _, c := range cs {
 		if c.State == "running" {
 			s.Running++
 		}
-	}
-	imgs := dockerImages()
-	s.Images = len(imgs)
-	s.Projects = len(proj)
-	if !dockerAvailable() {
-		return s
-	}
-	out, _ := exec.Command("docker", "ps", "-a", "--format", "{{.Label \"com.docker.compose.project\"}}").Output()
-	for _, l := range strings.Split(string(out), "\n") {
-		if v := strings.TrimSpace(l); v != "" {
-			proj[v] = true
+		if p := projectOf(c.Labels); p != "" {
+			proj[p] = true
 		}
 	}
 	s.Projects = len(proj)
+	s.Images = len(dockerImages())
 
 	// 体积口径跟 docker system df 对齐（镜像 / 构建缓存 / 容器可写层）
-	df := dockerDisk()
 	if v, ok := df["images"].(map[string]any); ok {
 		s.ImgText = fmt.Sprint(v["size"])
 		s.ImgReclaim = fmt.Sprint(v["reclaim"])
@@ -284,8 +368,36 @@ func apiDocker(w http.ResponseWriter, r *http.Request) {
 		ok(w, map[string]any{"available": false, "error": "没有检测到 Docker 服务（或当前进程无权限访问 docker.sock）"})
 		return
 	}
-	cs := dockerContainers()
-	stats := dockerStats()
+	dkPageMu.Lock()
+	if time.Since(dkPageAt) < 5*time.Second && dkPageVal != nil {
+		v := dkPageVal
+		dkPageMu.Unlock()
+		ok(w, v)
+		return
+	}
+	dkPageMu.Unlock()
+
+	// 这几条 docker 命令互不依赖，并发跑能把 5 秒压到 2 秒左右
+	var (
+		wg    sync.WaitGroup
+		cs    []Container
+		stats map[string][2]string
+		imgs  []map[string]any
+		disk  map[string]any
+		info  map[string]string
+		nets  []map[string]string
+		vols  []map[string]string
+	)
+	wg.Add(7)
+	go func() { defer wg.Done(); cs = dockerContainers() }()
+	go func() { defer wg.Done(); stats = dockerStats() }()
+	go func() { defer wg.Done(); imgs = dockerImages() }()
+	go func() { defer wg.Done(); disk = dockerDisk() }()
+	go func() { defer wg.Done(); info = dockerServerInfo() }()
+	go func() { defer wg.Done(); nets = dockerNetworks() }()
+	go func() { defer wg.Done(); vols = dockerVolumes() }()
+	wg.Wait()
+
 	for i := range cs {
 		if s, okp := stats[cs[i].Name]; okp {
 			cs[i].CPU = s[0]
@@ -293,21 +405,29 @@ func apiDocker(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	running := 0
+	proj := map[string]bool{}
 	for _, c := range cs {
 		if c.State == "running" {
 			running++
 		}
+		if p := projectOf(c.Labels); p != "" {
+			proj[p] = true
+		}
 	}
-	ok(w, map[string]any{
+	payload := map[string]any{
 		"available":   true,
 		"containers":  cs,
-		"images":      dockerImages(),
-		"disk":        dockerDisk(),
-		"summary":     DockerSummary{Running: running, Total: len(cs), Images: len(dockerImages())},
-		"server_info": dockerServerInfo(),
-		"networks":    dockerNetworks(),
-		"volumes":     dockerVolumes(),
-	})
+		"images":      imgs,
+		"disk":        disk,
+		"summary":     DockerSummary{Running: running, Total: len(cs), Images: len(imgs), Projects: len(proj)},
+		"server_info": info,
+		"networks":    nets,
+		"volumes":     vols,
+	}
+	dkPageMu.Lock()
+	dkPageVal, dkPageAt = payload, time.Now()
+	dkPageMu.Unlock()
+	ok(w, payload)
 }
 
 func dockerServerInfo() map[string]string {
@@ -381,6 +501,7 @@ func apiDockerAction(w http.ResponseWriter, r *http.Request) {
 		fail(w, errString(strings.TrimSpace(string(out))+" "+err.Error()))
 		return
 	}
+	invalidateDockerCache()
 	ok(w, map[string]any{"result": strings.TrimSpace(string(out))})
 }
 

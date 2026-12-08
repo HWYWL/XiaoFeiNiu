@@ -254,5 +254,6 @@ func apiCleanupRun(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	addNotify("ok", "系统清理完成", "本次释放约 "+fmtBytes(res.Freed)+"。", "cleanup", "clean")
+	invalidateDockerCache()
 	ok(w, res)
 }

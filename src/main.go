@@ -40,6 +40,13 @@ func main() {
 	startSampler()
 	startWatcher()
 	startupCheckup()
+	// 预热：公网 IP 要串外网（最坏 7 秒），Docker 概览要跑 docker CLI（2~4 秒），
+	// 都放到后台，用户点开首页时不用等冷启动。
+	startDockerSampler()
+	go func() {
+		time.Sleep(800 * time.Millisecond)
+		pubIPCached()
+	}()
 
 	mux := http.NewServeMux()
 	registerAPI(mux)

@@ -99,12 +99,16 @@ PAGES.security = async (view) => {
 PAGES.network = async (view) => {
   const load = async () => {
     const d = await api('/api/network');
+    if (view.dataset.page !== 'network') return;
     S.data.network = d;
     drawNetwork(d);
   };
   view.innerHTML = pageHead('网络连接', '网卡状态、速率、监听端口与活跃连接') + '<div id="netBody"><div class="card"><div class="empty">正在读取…</div></div></div>';
   await load();
-  S.timer = setInterval(() => load().catch(() => {}), 4000);
+  S.timer = setInterval(() => {
+    if (view.dataset.page !== 'network') return;
+    load().catch(() => {});
+  }, 4000);
 };
 
 function drawNetwork(d) {

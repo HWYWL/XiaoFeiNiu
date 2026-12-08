@@ -666,8 +666,24 @@ func boardName() string {
 	return "—"
 }
 
+// pubIPCached 立刻返回已知的公网 IP，过期时在后台刷新。
+// 公网查询要串 3 个外网地址、最坏 7 秒以上，绝不能卡在接口里——
+// 否则首次打开首页会白屏 10 秒以上。
 func pubIPCached() string {
-	return publicIP()
+	publicIPMu.Lock()
+	v := publicIPVal
+	fresh := time.Since(publicIPT) < 10*time.Minute
+	if !fresh && !publicIPBusy {
+		publicIPBusy = true
+		go func() {
+			publicIP()
+			publicIPMu.Lock()
+			publicIPBusy = false
+			publicIPMu.Unlock()
+		}()
+	}
+	publicIPMu.Unlock()
+	return v
 }
 
 func firstConns(l []Conn, n int) []Conn {

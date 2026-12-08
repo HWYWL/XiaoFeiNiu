@@ -563,5 +563,10 @@ PAGES.screen = async (view) => {
       </div>`;
   };
   await draw(await api('/api/overview'));
-  S.timer = setInterval(async () => { if (S.page === 'screen') draw(await api('/api/overview').catch(() => null)); }, 3000);
+  S.timer = setInterval(async () => {
+    if (view.dataset.page !== 'screen') return;
+    const d = await api('/api/overview').catch(() => null);
+    if (!d || view.dataset.page !== 'screen') return;
+    draw(d);
+  }, 3000);
 };

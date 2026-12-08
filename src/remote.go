@@ -122,7 +122,7 @@ func apiRemote(w http.ResponseWriter, r *http.Request) {
 	}
 	certs := scanCerts()
 	ok(w, map[string]any{
-		"public_ip":  publicIP(),
+		"public_ip":  pubIPCached(),
 		"ipv6":       ipv6,
 		"hostname":   hostname(),
 		"gateway":    defaultGateway(),

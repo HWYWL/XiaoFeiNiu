@@ -138,6 +138,16 @@ const NAV = [
 ];
 const NAV_FLAT = NAV.flatMap((g) => g.items);
 
+// 飞牛桌面是把应用装在 iframe 窗口里打开的，窗口标题栏已经有"小飞牛"，
+// 页面内再放一份品牌头就重复了。独立浏览器打开时仍然保留。
+(function detectFrame() {
+  let framed = false;
+  try { framed = window.self !== window.top; } catch (e) { framed = true; }
+  if (framed || location.pathname.indexOf('/app/') === 0) {
+    document.documentElement.classList.add('in-frame');
+  }
+})();
+
 const S = {
   page: 'home',
   data: {},
@@ -194,9 +204,11 @@ function toast(msg, ms = 2200) {
 /* ---------------- 路由 ---------------- */
 function go(page) {
   S.page = page;
-  location.hash = '#/' + page;
+  if (location.hash !== '#/' + page) location.hash = '#/' + page;
   renderNav();
   render();
+  const main = document.querySelector('.main');
+  if (main) main.scrollTop = 0;
 }
 
 function pageFromHash() {
@@ -208,17 +220,40 @@ function pageFromHash() {
 
 async function render() {
   clearInterval(S.timer);
+  S.timer = null;
   const page = S.page;
   const view = $('#view');
   const fn = PAGES[page];
+  // dataset.page 是"当前这一屏是谁"，页面里的异步回调靠它判断自己是否已被切走，
+  // 否则慢请求回来时会把内容盖到别的页面上（看起来就像自动跳回首页）。
+  const switched = view.dataset.page !== page;
+  view.dataset.page = page;
   if (!fn) { view.innerHTML = '<div class="card">页面不存在</div>'; return; }
+  if (switched) view.innerHTML = skeleton(page);
   try {
     await fn(view);
   } catch (e) {
+    if (view.dataset.page !== page) return;
     view.innerHTML = `<div class="card"><div class="row">${ico('alert', 16)}<b>页面加载失败</b></div>
       <div class="tiny muted" style="margin-top:8px">${esc(e.message)}</div>
       <button class="btn btn-sm" style="margin-top:12px" data-act="reload">重试</button></div>`;
   }
+}
+
+// 切页瞬间先垫一层骨架，避免接口慢时白屏
+function skeleton(page) {
+  const title = (NAV_FLAT.find((n) => n.id === page) || {}).name || '';
+  return `<div class="skel">
+    <div class="skel-h">
+      <div class="skel-bar" style="width:150px;height:16px"></div>
+      <div class="skel-bar" style="width:80px;height:12px"></div>
+    </div>
+    <div class="skel-row">
+      <div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div>
+    </div>
+    <div class="skel-block"></div>
+    <div class="skel-hint">正在加载${title ? '「' + esc(title) + '」' : ''}…</div>
+  </div>`;
 }
 
 /* ---------------- 公共片段 ---------------- */
@@ -252,15 +287,23 @@ const kvRow = (k, v) => `<div class="kv"><span class="k">${esc(k)}</span><span c
 const PAGES = {};
 
 PAGES.home = async (view) => {
+  let busy = false;
   const load = async () => {
     const d = await api('/api/overview');
+    // 请求回来时用户可能已经切到别的页面，不要再画到当前屏上
+    if (view.dataset.page !== 'home') return;
     S.data.home = d;
     S.unread = d.notify_unread || 0;
     renderHome(view, d);
     renderNav();
   };
   await load();
-  S.timer = setInterval(() => { load().catch(() => {}); }, 5000);
+  S.timer = setInterval(async () => {
+    if (busy || view.dataset.page !== 'home') return;
+    busy = true;
+    try { await load(); } catch (e) { /* 轮询失败保持上一帧 */ }
+    finally { busy = false; }
+  }, 5000);
 };
 
 function renderHome(view, d) {

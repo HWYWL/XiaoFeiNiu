@@ -274,14 +274,20 @@ var (
 	publicIPMu   sync.Mutex
 	publicIPVal  string
 	publicIPT    time.Time
+	publicIPBusy bool
 )
 
 func publicIP() string {
 	publicIPMu.Lock()
-	defer publicIPMu.Unlock()
 	if time.Since(publicIPT) < 10*time.Minute && publicIPVal != "" {
-		return publicIPVal
+		v := publicIPVal
+		publicIPMu.Unlock()
+		return v
 	}
+	publicIPMu.Unlock()
+
+	// 注意：查外网这几秒不能持锁，否则 pubIPCached() 会被堵在这里，
+	// 首页接口跟着卡住（实测首屏白屏 7 秒就是这么来的）。
 	client := &http.Client{Timeout: 2500 * time.Millisecond}
 	for _, u := range []string{"https://api.ipify.org", "https://myip.ipip.net", "http://ip.3322.net"} {
 		resp, err := client.Get(u)
@@ -291,19 +297,24 @@ func publicIP() string {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
 		resp.Body.Close()
 		s := strings.TrimSpace(string(body))
+		got := ""
 		if ip := net.ParseIP(s); ip != nil {
-			publicIPVal, publicIPT = s, time.Now()
-			return s
-		}
-		if i := strings.Index(s, "当前 IP："); i >= 0 {
-			f := strings.Fields(s[i+len("当前 IP："):])
-			if len(f) > 0 {
-				publicIPVal, publicIPT = f[0], time.Now()
-				return f[0]
+			got = s
+		} else if i := strings.Index(s, "当前 IP："); i >= 0 {
+			if f := strings.Fields(s[i+len("当前 IP："):]); len(f) > 0 {
+				got = f[0]
 			}
 		}
+		if got != "" {
+			publicIPMu.Lock()
+			publicIPVal, publicIPT = got, time.Now()
+			publicIPMu.Unlock()
+			return got
+		}
 	}
+	publicIPMu.Lock()
 	publicIPT = time.Now()
+	publicIPMu.Unlock()
 	return ""
 }
 
@@ -331,7 +342,7 @@ func apiNetwork(w http.ResponseWriter, r *http.Request) {
 		"tx":         round2(tx),
 		"total_rx":   trx,
 		"total_tx":   ttx,
-		"public_ip":  publicIP(),
+		"public_ip":  pubIPCached(),
 		"hostname":   hostname(),
 		"history":    history(),
 		"listen_cnt": len(ports),
@@ -351,7 +362,7 @@ func apiNetdiag(w http.ResponseWriter, r *http.Request) {
 	target := strings.TrimSpace(r.URL.Query().Get("target"))
 	kind := r.URL.Query().Get("kind")
 	if target == "" {
-		ok(w, map[string]any{"dns": dnsServers(), "gateway": defaultGateway(), "public_ip": publicIP(), "hostname": hostname()})
+		ok(w, map[string]any{"dns": dnsServers(), "gateway": defaultGateway(), "public_ip": pubIPCached(), "hostname": hostname()})
 		return
 	}
 	start := time.Now()

@@ -214,7 +214,7 @@ func apiSecurity(w http.ResponseWriter, r *http.Request) {
 		"fail2ban":  hasCmd("fail2ban-client"),
 		"audit":     auditSummary(ssh, fw, sec),
 		"hostname":  hostname(),
-		"public_ip": publicIP(),
+		"public_ip": pubIPCached(),
 	})
 }
 
