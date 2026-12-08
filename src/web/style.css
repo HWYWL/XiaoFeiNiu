@@ -483,3 +483,158 @@ table.tb .num { text-align: right; font-variant-numeric: tabular-nums; }
   .mobile-tab a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--text-3); }
   .mobile-tab a.active { color: var(--brand); }
 }
+
+/* ---------- 威胁防护 ---------- */
+.ts-tabs { display: flex; align-items: center; gap: 26px; padding: 2px 2px 0; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+.ts-tab { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-2); padding: 9px 1px 11px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ts-tab svg { color: var(--text-3); }
+.ts-tab:hover { color: var(--brand); }
+.ts-tab.on { color: var(--brand); border-bottom-color: var(--brand); font-weight: 500; }
+.ts-tab.on svg { color: var(--brand); }
+
+.ts-body { display: block; }
+
+/* 总览头部 */
+.ts-hero { display: flex; align-items: flex-start; gap: 22px; padding: 14px 4px 18px; flex-wrap: wrap; }
+.ts-ring { position: relative; width: 104px; height: 104px; flex: none; }
+.ts-ring svg { display: block; }
+.ts-ring-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ts-ring-num span { font-size: 30px; font-weight: 600; letter-spacing: -1.5px; line-height: 1; }
+.ts-ring-lb { font-size: 11.5px; color: var(--text-3); margin-top: 4px; }
+.ts-hero-r { min-width: 0; }
+.ts-hero-t { display: flex; align-items: center; gap: 10px; }
+.ts-hero-t b { font-size: 15px; font-weight: 600; }
+.ts-hero-sub { font-size: 12.5px; color: var(--text-3); margin-top: 6px; }
+.ts-nums { display: flex; gap: 44px; margin-top: 16px; flex-wrap: wrap; }
+.ts-nums > div { display: flex; flex-direction: column; gap: 3px; }
+.ts-nums b { font-size: 21px; font-weight: 600; letter-spacing: -.5px; line-height: 1; }
+.ts-nums b.ok { color: var(--success); }
+.ts-nums b.warn { color: var(--warn); }
+.ts-nums span { font-size: 11.5px; color: var(--text-3); }
+.ts-hero-tr { margin-left: auto; align-self: flex-end; font-size: 12px; color: var(--text-3); }
+
+/* 三道门 */
+.ts-doors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.ts-door { border: 1px solid var(--border); border-radius: var(--radius-card); background: #fff; padding: 14px 16px 8px; }
+.ts-door-h { display: flex; align-items: flex-start; gap: 8px; }
+.ts-door-h b { font-size: 13.5px; font-weight: 600; }
+.ts-door-s { font-size: 11.5px; color: var(--text-3); margin-top: 4px; }
+.ts-badge { font-size: 11px; padding: 2px 8px; border-radius: 5px; white-space: nowrap; flex: none; }
+.ts-badge.warn { background: var(--warn-weak); color: var(--warn); }
+.ts-badge.bad { background: var(--danger-weak); color: var(--danger); }
+.ts-badge.ok { background: var(--success-weak); color: var(--success); }
+.ts-door-body { margin-top: 10px; }
+.ts-drow { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 12.5px; }
+.ts-dt { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-dr { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+.ts-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--text-3); }
+.ts-dot.ok { background: var(--success); }
+.ts-dot.warn { background: var(--warn); }
+.ts-dot.danger { background: var(--danger); }
+.ts-dot.info { background: #c9cdd4; }
+
+/* 清单面板 */
+.ts-sheet { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-card); margin-top: 12px; padding: 0 16px; }
+.ts-list-h { display: flex; align-items: center; gap: 8px; padding: 12px 0; }
+.ts-pill { font-size: 12px; padding: 4px 12px; border-radius: 6px; color: var(--text-3); cursor: pointer; border: 1px solid transparent; }
+.ts-pill:hover { color: var(--brand); }
+.ts-pill.on { background: var(--brand-weak); color: var(--brand); font-weight: 500; }
+.ts-formula { font-size: 12px; color: var(--text-3); }
+.ts-issues { border-top: 1px solid var(--border); }
+.ts-issue { display: flex; align-items: flex-start; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.ts-issue:last-child { border-bottom: none; }
+.ts-ico { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.ts-ico.danger { background: var(--danger-weak); color: var(--danger); }
+.ts-ico.warn { background: var(--warn-weak); color: var(--warn); }
+.ts-ico.info { background: var(--surface); color: var(--text-3); }
+.ts-ico.ok { background: var(--success-weak); color: var(--success); }
+.ts-issue-t { font-size: 13px; font-weight: 500; }
+.ts-issue-d { font-size: 12px; color: var(--text-3); margin-top: 4px; line-height: 1.6; }
+.ts-issue-a { display: flex; align-items: center; gap: 12px; flex: none; padding-top: 2px; }
+.ts-link { font-size: 12px; color: var(--text-3); cursor: pointer; background: none; border: none; padding: 0; }
+.ts-link:hover { color: var(--brand); }
+.ts-empty-sm { padding: 22px 0; text-align: center; color: var(--text-3); font-size: 12.5px; }
+
+/* 折叠条 + 空状态 */
+.ts-fold { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-card); margin-top: 12px; padding: 12px 16px; }
+.ts-fold-h { display: flex; align-items: center; gap: 10px; }
+.ts-fold-h b { font-size: 13px; font-weight: 500; }
+.ts-fold-s { font-size: 12px; color: var(--text-3); }
+.ts-sec-h { font-size: 13px; font-weight: 600; padding: 14px 0 2px; }
+.ts-empty { text-align: center; padding: 44px 0 40px; color: var(--text-2); }
+.ts-empty-ic { width: 38px; height: 38px; border-radius: 10px; background: var(--surface); color: var(--text-3);
+  display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+.ts-empty b { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+.ts-ev { display: flex; align-items: flex-start; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
+
+/* 扫描与隔离 */
+.ts-panel { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 16px; margin-bottom: 12px; }
+.ts-panel-h { display: flex; align-items: flex-start; gap: 16px; }
+.ts-h1 { font-size: 15px; font-weight: 600; }
+.ts-acts { display: flex; align-items: center; gap: 8px; flex: none; }
+.ts-note { font-size: 12px; color: var(--text-3); line-height: 1.75; margin-top: 10px; }
+.ts-code { background: #f7f8fa; border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; margin-top: 12px;
+  font-family: var(--mono); font-size: 11.5px; color: var(--text-2); line-height: 1.9; max-height: 330px; overflow: auto; }
+.ts-rule-g { color: var(--text-3); font-weight: 600; margin-top: 8px; }
+.ts-rule-g:first-child { margin-top: 0; }
+.ts-rule { display: flex; gap: 14px; padding: 1px 0; }
+.ts-rule-n { flex: none; }
+.ts-rule code { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--border); margin-top: 12px; }
+.ts-row-k { font-size: 12.5px; color: var(--text-3); flex: none; width: 66px; }
+.ts-row-v { display: flex; gap: 18px; flex-wrap: wrap; }
+.ts-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; }
+.ts-check input { accent-color: var(--brand); }
+.ts-kv-list { border-top: 1px solid var(--border); margin-top: 4px; }
+.ts-kv { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.ts-kv > span { color: var(--text-3); width: 66px; flex: none; }
+.ts-kv b { font-weight: 500; }
+.ts-kv b.warn { color: var(--warn); }
+.ts-find-h { display: flex; align-items: center; gap: 10px; padding: 12px 0 4px; font-size: 13px; }
+.ts-finds { border-top: 1px solid var(--border); }
+.ts-find { display: flex; align-items: flex-start; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.ts-find:last-child { border-bottom: none; }
+
+/* 实时防护 */
+.ts-banner { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radius-card); margin-bottom: 12px; border: 1px solid; }
+.ts-banner.warn { background: #f6ffed; border-color: #b7eb8f; color: #237804; }
+.ts-banner.ok { background: var(--success-weak); border-color: #b7eb8f; color: #237804; }
+.ts-banner b { font-size: 13px; }
+.ts-banner .tiny { color: #4e8f3a; }
+.ts-bico { width: 26px; height: 26px; border-radius: 50%; background: #d9f7be; color: #389e0d; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.ts-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.ts-box { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 14px 16px; }
+.ts-box b { font-size: 13px; }
+.ts-box p { font-size: 12px; color: var(--text-3); line-height: 1.8; margin: 8px 0 0; }
+.ts-spaces { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 4px; }
+.ts-spaces .ts-check { display: flex; padding: 8px 0; }
+.ts-line { display: flex; align-items: center; gap: 14px; padding-top: 12px; flex-wrap: wrap; }
+.ts-freq { display: flex; gap: 6px; }
+.ts-fchip { font-size: 12px; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-2); cursor: pointer; }
+.ts-fchip.on { background: var(--brand-weak); border-color: #bcd0ff; color: var(--brand); font-weight: 500; }
+.ts-ta { width: 100%; margin-top: 10px; border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px;
+  font-family: var(--mono); font-size: 12px; color: var(--text-2); resize: vertical; line-height: 1.8; }
+.ts-ta:focus { outline: none; border-color: var(--brand); }
+
+/* 变化时间线 */
+.ts-chips { display: flex; gap: 8px; margin-top: 14px; }
+.ts-chip { font-size: 12px; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-2); cursor: pointer; }
+.ts-chip.on { background: var(--brand-weak); border-color: #bcd0ff; color: var(--brand); font-weight: 500; }
+.ts-tl-day { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 12px; }
+.ts-tl-h { display: flex; align-items: baseline; gap: 10px; }
+.ts-tl-h b { font-size: 13px; font-weight: 500; }
+.ts-tl-row { display: flex; align-items: center; gap: 8px; padding: 8px 0 0; font-size: 12.5px; color: var(--text-2); }
+.ts-tl-none { font-size: 12.5px; color: var(--text-3); padding: 10px 0 2px; }
+
+@media (max-width: 1100px) {
+  .ts-doors { grid-template-columns: 1fr; }
+  .ts-two { grid-template-columns: 1fr; }
+  .ts-hero-tr { margin-left: 0; width: 100%; }
+}
+@media (max-width: 780px) {
+  .ts-tabs { gap: 14px; overflow-x: auto; }
+  .ts-tab { white-space: nowrap; font-size: 12.5px; }
+  .ts-issue { flex-wrap: wrap; }
+  .ts-issue-a { width: 100%; justify-content: flex-end; }
+  .ts-nums { gap: 22px; }
+}

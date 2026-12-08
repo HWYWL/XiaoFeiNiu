@@ -36,9 +36,12 @@ func main() {
 
 	loadSettings()
 	loadNotify()
+	loadSecState()
 	initCheckCache()
 	startSampler()
 	startWatcher()
+	startRealtimeWatcher()
+	startTimelineCron()
 	startupCheckup()
 	// 预热：公网 IP 要串外网（最坏 7 秒），Docker 概览要跑 docker CLI（2~4 秒），
 	// 都放到后台，用户点开首页时不用等冷启动。
@@ -149,6 +152,18 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/network", apiNetwork)
 	h("/api/netdiag", apiNetdiag)
 	h("/api/security", apiSecurity)
+	h("/api/sec/overview", apiSecOverview)
+	h("/api/sec/ignore", apiSecIgnore)
+	h("/api/sec/scan", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			apiSecScanRun(w, r)
+			return
+		}
+		apiSecScanGet(w, r)
+	})
+	h("/api/sec/quarantine", apiSecQuarantine)
+	h("/api/sec/realtime", apiSecRealtime)
+	h("/api/sec/timeline", apiSecTimeline)
 	h("/api/cleanup/scan", apiCleanupScan)
 	h("/api/cleanup/run", apiCleanupRun)
 	h("/api/space", apiSpace)

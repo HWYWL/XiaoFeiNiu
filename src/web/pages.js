@@ -229,47 +229,6 @@ function downloadText(name, text) {
 }
 
 
-/* ---------------- 威胁防护 ---------------- */
-PAGES.security = async (view) => {
-  view.innerHTML = pageHead('威胁防护', '账号、远程登录、防火墙与端口暴露') + '<div id="secBody"><div class="card"><div class="empty">正在检查…</div></div></div>';
-  const d = await api('/api/security');
-  const ssh = d.ssh, fw = d.firewall;
-  const high = (d.ports || []).filter((p) => p.risk === 'danger').length;
-  const warnPorts = (d.ports || []).filter((p) => p.risk === 'warn').length;
-  $('#secBody').innerHTML = `
-    <div class="stat-grid sec">
-      ${statCard('SSH 远程登录', ssh.enabled ? '已开启' : '已关闭', '', '端口 ' + ssh.port + (ssh.root_login ? ' · 允许 root' : ''), 'key')}
-      ${statCard('防火墙', fw.active ? '已启用' : '未启用', '', fw.active ? fw.engine + ' ' + fw.rules + ' 条规则' : '没有生效的过滤规则', 'shield')}
-      ${statCard('高危端口', String(high), '个', '共 ' + (d.ports || []).length + ' 个监听端口' + (warnPorts ? ' · ' + warnPorts + ' 个需关注' : ''), 'alert')}
-      ${statCard('系统更新', String(d.updates || 0), '个可更新', d.fail2ban ? '已安装 fail2ban' : '未安装 fail2ban', 'upload')}
-    </div>
-    <div class="card sec">
-      <div class="row between" style="margin-bottom:12px"><b style="font-size:14px">安全巡检</b>
-        <span class="tiny muted">检查时间 ${fmtTime(Date.now() / 1000)}</span></div>
-      ${(d.audit || []).map((it) => `
-        <div class="ck-item" style="margin-bottom:8px;border:none;background:var(--surface)">
-          <span class="ck-dot ${it.level}"></span>
-          <div class="grow"><div class="row"><span class="ck-name">${esc(it.name)}</span><span class="ck-val">${esc(it.value)}</span></div>
-          <div class="ck-desc">${esc(it.desc)}</div></div>
-        </div>`).join('')}
-    </div>
-    <div class="card sec">
-      <div class="row between" style="margin-bottom:10px"><b style="font-size:14px">端口暴露面</b><span class="tiny muted">灰色表示只监听在本机</span></div>
-      <table class="tb"><thead><tr><th>端口</th><th>协议</th><th>进程</th><th>监听地址</th><th>评估</th></tr></thead><tbody>
-        ${(d.ports || []).map((p) => `<tr>
-          <td class="mono">${esc(p.port)}</td><td>${esc(p.proto).toUpperCase()}</td>
-          <td>${esc(p.proc || '—')}</td>
-          <td><span class="chip ${p.expose === '全部网卡' ? 'warn' : 'plain'}">${esc(p.expose)}</span></td>
-          <td><span class="chip ${p.risk === 'danger' ? 'danger' : p.risk === 'warn' ? 'warn' : 'ok'}">${p.risk === 'danger' ? '高危' : p.risk === 'warn' ? '留意' : '正常'}</span></td>
-        </tr>`).join('') || '<tr><td colspan="5" class="empty">没有监听端口</td></tr>'}
-      </tbody></table>
-    </div>
-    <div class="card sec">
-      <div class="row between" style="margin-bottom:10px"><b style="font-size:14px">可登录账号</b><span class="tiny muted">只显示可交互登录的系统账号</span></div>
-      ${(d.accounts || []).length ? (d.accounts || []).map((a) => kvRow(a.name, `<span class="chip plain">uid ${a.uid}</span> <span class="mono">${esc(a.shell)}</span>`)).join('') : '<div class="empty">没有可交互登录的普通账号</div>'}
-    </div>`;
-};
-
 /* ---------------- 网络连接 ---------------- */
 PAGES.network = async (view) => {
   const load = async () => {
