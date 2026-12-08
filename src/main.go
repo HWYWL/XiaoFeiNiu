@@ -85,7 +85,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("listen %s: %v", *listen, err)
 	}
-	log.Printf("小飞牛 %s listening %s", version, *listen)
+	log.Printf("飞牛面板 %s listening %s", version, *listen)
 	go func() { errs <- (&http.Server{Handler: handler}).Serve(ln) }()
 	log.Fatal(<-errs)
 }

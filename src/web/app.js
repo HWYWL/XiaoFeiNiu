@@ -1,4 +1,4 @@
-/* 小飞牛 · 前端（原生 JS，无构建） */
+/* 飞牛面板 · 前端（原生 JS，无构建） */
 'use strict';
 
 /* ---------------- 图标（Lucide 1.87，ISC 许可） ---------------- */
@@ -138,7 +138,7 @@ const NAV = [
 ];
 const NAV_FLAT = NAV.flatMap((g) => g.items);
 
-// 飞牛桌面是把应用装在 iframe 窗口里打开的，窗口标题栏已经有"小飞牛"，
+// 飞牛桌面是把应用装在 iframe 窗口里打开的，窗口标题栏已经有"飞牛面板"，
 // 页面内再放一份品牌头就重复了。独立浏览器打开时仍然保留。
 (function detectFrame() {
   let framed = false;

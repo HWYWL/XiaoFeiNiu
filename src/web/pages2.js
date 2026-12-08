@@ -1,4 +1,4 @@
-/* 小飞牛 · 页面（续）：Docker / 应用 / 清理 / 空间 / 远程 / 设置 */
+/* 飞牛面板 · 页面（续）：Docker / 应用 / 清理 / 空间 / 远程 / 设置 */
 'use strict';
 
 /* ---------------- Docker ---------------- */
@@ -19,7 +19,7 @@ function drawDocker(d) {
   if (!d.available) {
     box.innerHTML = `<div class="card"><div class="row">${ico('alert', 16)}<b>没有检测到 Docker</b></div>
       <div class="tiny muted" style="margin-top:8px">${esc(d.error || '')}</div>
-      <div class="tiny muted" style="margin-top:6px">小飞牛以 root 运行时会自动获得 docker.sock 权限；如果仍在提示无权限，请确认 Docker 服务已启动。</div></div>`;
+      <div class="tiny muted" style="margin-top:6px">飞牛面板以 root 运行时会自动获得 docker.sock 权限；如果仍在提示无权限，请确认 Docker 服务已启动。</div></div>`;
     return;
   }
   const cs = d.containers || [];
@@ -343,14 +343,14 @@ PAGES.settings = async (view) => {
 /* ---------------- 关于 ---------------- */
 PAGES.about = async (view) => {
   const d = await api('/api/about');
-  view.innerHTML = pageHead('关于产品', '小飞牛 · 飞牛 fnOS 系统管家', '') + `
+  view.innerHTML = pageHead('关于产品', '飞牛面板 · 飞牛 fnOS 系统管家', '') + `
     <div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body">
       <div class="row" style="gap:16px;align-items:flex-start">
         <img src="assets/logo.png" style="width:64px;height:64px;border-radius:16px" alt="">
         <div>
-          <div style="font-size:17px;font-weight:600">小飞牛 <span class="chip brand">v${esc(d.version)}</span></div>
+          <div style="font-size:17px;font-weight:600">飞牛面板 <span class="chip brand">v${esc(d.version)}</span></div>
           <div class="tiny muted" style="margin-top:6px;line-height:1.7;max-width:620px">
-            小飞牛是给飞牛 fnOS 做的一站式系统管家：把温度、内存、存储、进程、Docker、端口这些零散信息收在一屏里，
+            飞牛面板是给飞牛 fnOS 做的一站式系统管家：把温度、内存、存储、进程、Docker、端口这些零散信息收在一屏里，
             顺带把体检、清理、空间分析这些“平时想不起来做”的事变成一键操作。全部数据来自本机，不外传。
           </div>
         </div>
