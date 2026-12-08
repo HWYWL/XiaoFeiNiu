@@ -1,0 +1,9 @@
+#!/bin/bash
+
+### 升级完成后执行：重启服务加载新版本。
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+"${DIR}/main" stop >/dev/null 2>&1
+"${DIR}/main" start >/dev/null 2>&1
+
+exit 0

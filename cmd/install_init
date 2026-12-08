@@ -1,0 +1,8 @@
+#!/bin/bash
+
+### 安装前执行：确认系统架构，避免装错平台。
+
+ARCH=$(uname -m)
+echo "检测到架构：${ARCH}" >> "${TRIM_TEMP_LOGFILE:-/dev/null}"
+
+exit 0

@@ -1,0 +1,466 @@
+/* 小飞牛 · 前端（原生 JS，无构建） */
+'use strict';
+
+/* ---------------- 图标（Lucide 1.87，ISC 许可） ---------------- */
+const ICO = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+  checkup: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  chart: '<path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  disk: '<rect x="2" y="4" width="20" height="7" rx="2"/><rect x="2" y="13" width="20" height="7" rx="2"/><path d="M6 7.5h.01M6 16.5h.01"/>',
+  cpu: '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
+  docker: '<path d="M2.25 12.75c0 4.5 3.75 8.25 8.25 8.25h3c4.5 0 8.25-3.75 8.25-8.25"/><rect x="3.75" y="8.25" width="4.5" height="4.5" rx=".25"/><rect x="9" y="8.25" width="4.5" height="4.5" rx=".25"/><rect x="5.25" y="3.75" width="4.5" height="4.5" rx=".25"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  store: '<path d="M3 9 4.5 4h15L21 9"/><path d="M4 9v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/>',
+  trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
+  gauge: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M13.4 10.6 19 5"/><path d="M3.3 16A9 9 0 1 1 20.7 16"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
+  tunnel: '<path d="M2.25 20.25h19.5"/><path d="M3.75 20.25V12a8.25 8.25 0 0 1 16.5 0v8.25"/><path d="M8.25 20.25v-3a3.75 3.75 0 0 1 7.5 0v3"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
+  wifi: '<path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="M2 9a15 15 0 0 1 20 0"/>',
+  ethernet: '<rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 17.5h.01M10 17.5h.01M14 17.5h.01M18 17.5h.01"/><path d="M12 14V8"/><path d="M8 8h8"/>',
+  temp: '<path d="M14 14.76V4a2 2 0 0 0-4 0v10.76a4 4 0 1 0 4 0Z"/>',
+  bolt: '<path d="M13 2 4.5 13.5H11l-1 8.5L19.5 10H13l1-8Z"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
+  play: '<path d="m6 3 14 9-14 9V3Z"/>',
+  stop: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+  restart: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M17.7 6.3l-2.8 2.8M9.1 14.9 6.3 17.7"/>',
+  alert: '<path d="M12 4 2.5 20h19L12 4Z"/><path d="M12 10v4M12 17h.01"/>',
+  check: '<path d="m4 12 5 5L20 6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 9-9 3 3-2 2-3-3"/>',
+  shieldAlert: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="M12 8v4M12 16h.01"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 9 5-5 5 5"/><path d="M12 4v12"/>',
+  external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>',
+  layers: '<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+  terminal: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
+  memory: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 7V4M12 7V4M17 7V4M7 20v-3M12 20v-3M17 20v-3"/>',
+};
+
+function ico(name, size = 16, stroke = 1.6) {
+  const p = ICO[name] || ICO.info;
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+}
+
+/* ---------------- 工具 ---------------- */
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function fmtBytes(v) {
+  v = Number(v) || 0;
+  if (v <= 0) return '0 B';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  let i = Math.floor(Math.log(v) / Math.log(1024));
+  i = Math.min(i, u.length - 1);
+  const f = v / Math.pow(1024, i);
+  const s = i === 0 ? String(Math.round(f)) : f >= 100 ? f.toFixed(0) : f >= 10 ? f.toFixed(1) : f.toFixed(2);
+  return s + ' ' + u[i];
+}
+const fmtRate = (v) => fmtBytes(v) + '/s';
+const pct = (v) => (Number(v) || 0).toFixed(1) + '%';
+function timeAgo(ts) {
+  if (!ts) return '—';
+  const d = Date.now() / 1000 - ts;
+  if (d < 60) return '刚刚';
+  if (d < 3600) return Math.floor(d / 60) + ' 分钟前';
+  if (d < 86400) return Math.floor(d / 3600) + ' 小时前';
+  if (d < 86400 * 30) return Math.floor(d / 86400) + ' 天前';
+  return new Date(ts * 1000).toLocaleDateString('zh-CN');
+}
+function fmtTime(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts * 1000);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function levelOf(p, warn = 70, danger = 88) {
+  if (p >= danger) return 'danger';
+  if (p >= warn) return 'warn';
+  return 'ok';
+}
+function sparkPath(arr, key, w = 120, h = 26) {
+  if (!arr || arr.length < 2) return '';
+  const vals = arr.map((x) => Number(x[key]) || 0);
+  let max = Math.max(...vals, 1);
+  const min = Math.min(...vals, 0);
+  const span = max - min || 1;
+  const step = w / (vals.length - 1);
+  return vals.map((v, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)} ${(h - ((v - min) / span) * (h - 4) - 2).toFixed(1)}`).join(' ');
+}
+
+/* ---------------- 导航 ---------------- */
+const NAV = [
+  { group: '', items: [{ id: 'home', name: '首页', ico: 'home' }] },
+  { group: '看护', items: [
+    { id: 'checkup', name: '一键体检', ico: 'checkup' },
+    { id: 'security', name: '威胁防护', ico: 'shield' },
+    { id: 'network', name: '网络连接', ico: 'globe' },
+    { id: 'netdiag', name: '网络工具', ico: 'activity' },
+    { id: 'services', name: '服务进程', ico: 'chart' },
+    { id: 'notify', name: '通知中心', ico: 'bell' },
+  ] },
+  { group: '设备', items: [
+    { id: 'disk', name: '硬盘存储', ico: 'disk' },
+    { id: 'hardware', name: '硬件信息', ico: 'cpu' },
+    { id: 'docker', name: 'Docker', ico: 'docker' },
+    { id: 'quickdesk', name: '快捷桌面', ico: 'grid' },
+    { id: 'apps', name: '应用商店', ico: 'store' },
+    { id: 'cleanup', name: '系统清理', ico: 'trash' },
+    { id: 'space', name: '空间分析', ico: 'scan' },
+  ] },
+  { group: '远程访问', items: [
+    { id: 'remote', name: '访问总览', ico: 'gauge' },
+    { id: 'cert', name: '公网直连', ico: 'link' },
+    { id: 'proxy', name: '内网穿透', ico: 'tunnel' },
+  ] },
+  { group: '系统', items: [
+    { id: 'settings', name: '软件设置', ico: 'settings' },
+    { id: 'about', name: '关于产品', ico: 'info' },
+  ] },
+];
+const NAV_FLAT = NAV.flatMap((g) => g.items);
+
+const S = {
+  page: 'home',
+  data: {},
+  loading: {},
+  timer: null,
+  unread: 0,
+  checkup: null,
+  cleanSel: {},
+  spacePath: '/vol1',
+  dockerTab: 'containers',
+  diskTab: 'disks',
+  securitySel: null,
+  notifyFilter: 'all',
+  svcQuery: '',
+};
+
+function renderNav() {
+  const hidden = new Set((S.settings && S.settings.nav_hidden) || []);
+  $('#nav').innerHTML = NAV.map((g) => {
+    const items = g.items.filter((i) => !hidden.has(i.id) || ['home', 'settings', 'about'].includes(i.id));
+    if (!items.length) return '';
+    return (g.group ? `<div class="nav-group-title">${g.group}</div>` : '') + items.map((i) => `
+      <div class="nav-item ${S.page === i.id ? 'active' : ''}" data-act="nav" data-page="${i.id}">
+        <span class="nav-ico">${ico(i.ico)}</span>
+        <span class="nav-name">${i.name}</span>
+        ${i.id === 'notify' && S.unread ? `<span class="nav-badge">${S.unread}</span>` : ''}
+      </div>`).join('');
+  }).join('');
+
+  $('#mtab').innerHTML = [['home', '首页', 'home'], ['checkup', '体检', 'checkup'], ['cleanup', '清理', 'trash'], ['apps', '应用', 'store']]
+    .map(([id, name, ic]) => `<a class="${S.page === id ? 'active' : ''}" data-act="nav" data-page="${id}">${ico(ic, 18)}<span>${name}</span></a>`).join('');
+}
+
+/* ---------------- API ---------------- */
+// 走飞牛统一网关时页面挂在 /app/xiaofeiniu/ 下，接口要用相对前缀，不能用站点根路径
+const API_BASE = location.pathname.replace(/\/index\.html$/, '').replace(/\/+$/, '');
+
+async function api(path, opt) {
+  const res = await fetch(API_BASE + path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opt));
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const json = await res.json();
+  if (json && json.ok === false) throw new Error(json.error || '请求失败');
+  return json.data;
+}
+
+function toast(msg, ms = 2200) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ---------------- 路由 ---------------- */
+function go(page) {
+  S.page = page;
+  location.hash = '#/' + page;
+  renderNav();
+  render();
+}
+
+function pageFromHash() {
+  const m = (location.hash || '').match(/^#\/([a-z]+)/);
+  const id = m ? m[1] : 'home';
+  if (id === 'screen' || NAV_FLAT.some((n) => n.id === id)) return id;
+  return 'home';
+}
+
+async function render() {
+  clearInterval(S.timer);
+  const page = S.page;
+  const view = $('#view');
+  const fn = PAGES[page];
+  if (!fn) { view.innerHTML = '<div class="card">页面不存在</div>'; return; }
+  try {
+    await fn(view);
+  } catch (e) {
+    view.innerHTML = `<div class="card"><div class="row">${ico('alert', 16)}<b>页面加载失败</b></div>
+      <div class="tiny muted" style="margin-top:8px">${esc(e.message)}</div>
+      <button class="btn btn-sm" style="margin-top:12px" data-act="reload">重试</button></div>`;
+  }
+}
+
+/* ---------------- 公共片段 ---------------- */
+function barHeader(hostLine, acts) {
+  return `<div class="sf-bar">
+    <div class="sf-host"><span class="sf-dot" id="liveDot"></span>
+      <span class="sf-name">${esc(hostLine.name)}</span>
+      <span class="sf-11">${esc(hostLine.sub)}</span>
+    </div>
+    <div class="sf-acts">${acts || ''}</div>
+  </div>`;
+}
+
+function pageHead(title, sub, acts) {
+  return `<div class="sf-bar">
+    <div class="sf-host"><span class="sf-name" style="font-size:15px">${esc(title)}</span>
+      <span class="sf-11">${esc(sub || '')}</span></div>
+    <div class="sf-acts">${acts || ''}</div>
+  </div>`;
+}
+
+const statCard = (k, v, unit, f, ic) => `<div class="stat">
+  <div class="stat-k">${ic ? ico(ic, 13) : ''}${esc(k)}</div>
+  <div class="stat-v">${v}${unit ? `<small>${unit}</small>` : ''}</div>
+  <div class="stat-f">${esc(f || '')}</div>
+</div>`;
+
+const kvRow = (k, v) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`;
+
+/* ---------------- 首页 ---------------- */
+const PAGES = {};
+
+PAGES.home = async (view) => {
+  const load = async () => {
+    const d = await api('/api/overview');
+    S.data.home = d;
+    S.unread = d.notify_unread || 0;
+    renderHome(view, d);
+    renderNav();
+  };
+  await load();
+  S.timer = setInterval(() => { load().catch(() => {}); }, 5000);
+};
+
+function renderHome(view, d) {
+  const h = d.host;
+  const mem = d.mem;
+  const cpu = d.cpu;
+  const temp = d.temp || 0;
+  const disks = (d.disks || []).filter((x) => x.mount !== '/boot' && x.mount !== '/boot/efi');
+  const worst = disks.slice().sort((a, b) => b.percent - a.percent)[0] || { percent: 0, mount: '/', used: 0, total: 0, avail: 0 };
+  const net = d.net || { rx: 0, tx: 0, ifaces: [] };
+  const procs = d.procs || [];
+  const hist = d.history || [];
+  const ck = d.checkup || { score: -1 };
+  const dk = d.docker || {};
+
+  // 健康环
+  const score = ck.score >= 0 ? ck.score : -1;
+  const ringColor = score < 0 ? '#c9cdd4' : score >= 90 ? '#00b42a' : score >= 75 ? '#165dff' : score >= 60 ? '#ff7d00' : '#f53f3f';
+  const C = 2 * Math.PI * 45;
+  const dash = C.toFixed(1);
+  const offset = score < 0 ? C : (C * (1 - score / 100)).toFixed(1);
+  const verdict = score < 0 ? '还没有体检过，跑一次看看整体情况'
+    : score >= 90 ? '整机状态很好，没有需要处理的问题'
+      : score >= 75 ? '基本正常，有 ' + (ck.issues || 0) + ' 项建议看一眼'
+        : '发现 ' + (ck.issues || 0) + ' 项需要处理的问题';
+
+  const warnProcs = procs.filter((p) => p.cpu > 60).length;
+  const netState = net.ifaces.some((i) => i.has_v4) ? 'ok' : 'warn';
+  const diskState = levelOf(worst.percent, 82, 92);
+
+  const tiles = [
+    { k: 'network', label: '网络', value: net.ifaces.filter((i) => i.has_v4).length + '/' + net.ifaces.length, unit: '在线', note: '下行 ' + fmtRate(net.rx) + ' · 上行 ' + fmtRate(net.tx), st: netState, stText: netState === 'ok' ? '正常' : '异常' },
+    { k: 'docker', label: 'Docker', value: (dk.running || 0) + '/' + (dk.total || 0), unit: '运行', note: (dk.total || 0) ? (dk.projects || 0) + ' 个编排项目 · ' + (dk.images || 0) + ' 个镜像' : '没有容器或未安装 Docker', st: dk.total ? 'ok' : 'plain', stText: dk.total ? '正常' : '未运行' },
+    { k: 'disk', label: '存储', value: worst.percent.toFixed(0), unit: '% 已用', note: worst.mount + ' · ' + fmtBytes(worst.avail) + ' 可用', st: diskState, stText: diskState === 'ok' ? '正常' : diskState === 'warn' ? '留意' : '告急' },
+    { k: 'power', label: '温度', value: temp ? temp.toFixed(1) : '—', unit: temp ? '℃' : '', note: '负载 ' + (d.load || [0])[0] + ' · ' + cpu.cores + ' 核', st: temp >= 78 ? 'danger' : temp >= 66 ? 'warn' : 'ok', stText: temp >= 78 ? '过热' : temp >= 66 ? '偏高' : '正常' },
+  ];
+
+  const meters = [
+    { key: 'cpu', label: 'CPU', value: cpu.percent.toFixed(1), unit: '%', p: cpu.percent, sub: '负载 ' + (d.load || [0, 0, 0]).join(' / '), spark: sparkPath(hist, 'cpu') },
+    { key: 'mem', label: '内存', value: mem.percent.toFixed(1), unit: '%', p: mem.percent, sub: fmtBytes(mem.used) + ' / ' + fmtBytes(mem.total) + '，可用 ' + fmtBytes(mem.available), spark: sparkPath(hist, 'mem') },
+    { key: 'disk', label: '存储', value: worst.percent.toFixed(0), unit: '%', p: worst.percent, sub: worst.mount + ' · ' + fmtBytes(worst.used) + ' / ' + fmtBytes(worst.total) },
+    { key: 'net', label: '网络', value: '↓' + fmtBytes(net.rx).split(' ')[0], unit: ' ' + fmtBytes(net.rx).split(' ')[1] + '/s', p: Math.min(100, (net.rx / (1024 * 1024)) * 20), sub: '上行 ' + fmtRate(net.tx) + '，累计 ↓' + fmtBytes(net.total ? net.total.rx : 0), spark: sparkPath(hist, 'rx') },
+    { key: 'temp', label: '温度', value: temp ? temp.toFixed(1) : '—', unit: temp ? '℃' : '', p: temp ? clamp((temp / 90) * 100, 0, 100) : 0, sub: '主板 ' + (temp ? temp.toFixed(0) : '—') + '℃ · ' + cpu.cores + ' 核 ' + esc(cpu.model || '') },
+  ];
+
+  const remoteTiles = [
+    { k: 'ip', label: '公网 IP', value: d.public_ip || d.net.public_ip || '未获取', mono: true, note: '出口地址', st: 'plain' },
+    { k: 'dns', label: '域名解析', value: '—', note: '未配置 DDNS', st: 'plain' },
+    { k: 'cert', label: '证书', value: '—', note: '暂无证书', st: 'plain' },
+    { k: 'proxy', label: '反向代理', value: '—', note: '未启用', st: 'plain' },
+    { k: 'tunnel', label: '内网穿透', value: '—', note: '未检测到隧道', st: 'plain' },
+  ];
+
+  const dockerLines = [
+    ['s-img', '镜像', fmtBytes(dk.img_bytes || 0)],
+  ];
+
+  view.innerHTML = `
+  ${barHeader({ name: h.hostname, sub: `${h.os} · 内核 ${h.kernel} · 已运行 ${h.uptime}` },
+    `<a class="sf-btn" href="#/screen" target="_blank" rel="noopener">${ico('gauge', 14)}监控大屏</a>
+     <button class="sf-btn" data-act="askai">${ico('spark', 14)}问 AI</button>`)}
+
+  <div class="panel" style="border-radius:0 0 8px 8px;border-top:none">
+    <div class="hx-hero">
+      <div class="hx-hleft">
+        <div class="hx-ring">
+          <svg width="104" height="104" viewBox="0 0 104 104">
+            <circle cx="52" cy="52" r="45" fill="none" stroke="#eef1f5" stroke-width="9"></circle>
+            <circle cx="52" cy="52" r="45" fill="none" stroke="${ringColor}" stroke-width="9" stroke-linecap="round"
+              stroke-dasharray="${dash}" stroke-dashoffset="${offset}" transform="rotate(-90 52 52)" class="hx-ring-fg"></circle>
+          </svg>
+          <div class="hx-ring-in">
+            <span class="hx-ring-n">${score >= 0 ? score : '—'}<small>${score >= 0 ? '分' : ''}</small></span>
+            <span class="hx-ring-l">设备健康</span>
+          </div>
+        </div>
+        <div class="hx-hstate">
+          <p class="hx-verdict">${esc(verdict)}</p>
+          <p class="hx-verdict-sub">点右上角「一键体检」开始，约 20 秒</p>
+          <div class="hx-today">
+            <div class="hx-td lv-${diskState}"><span class="hx-td-k">变了什么</span><span class="hx-td-t"><i></i><span>已开始记录今天的基线，明天这里告诉你变了什么</span></span></div>
+            <div class="hx-td lv-${warnProcs ? 'warn' : 'ok'}"><span class="hx-td-k">有人敲门吗</span><span class="hx-td-t"><i></i><span>对外开着 ${(d.ports || []).filter((p) => p.addr === "0.0.0.0" || p.addr === "::" || p.addr === "*").length} 个端口，近 24 小时未被封禁</span></span></div>
+            <div class="hx-td lv-${ck.issues ? 'warn' : 'ok'} hx-td-go" data-act="nav" data-page="checkup"><span class="hx-td-k">该做什么</span><span class="hx-td-t"><i></i><span>${ck.issues ? '体检发现 ' + ck.issues + ' 项待处理' : '暂时没有待处理事项'}</span></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="hx-tiles">
+        ${tiles.map((t) => `
+          <div class="hx-tile" data-act="nav" data-page="${t.k === 'disk' ? 'disk' : t.k === 'docker' ? 'docker' : t.k === 'network' ? 'network' : 'hardware'}">
+            <div class="hx-tile-h">${ico(t.k === 'network' ? 'globe' : t.k === 'docker' ? 'docker' : t.k === 'disk' ? 'disk' : 'temp', 13)}${t.label}
+              <em class="chip ${t.st === 'ok' ? 'ok' : t.st === 'warn' ? 'warn' : t.st === 'danger' ? 'danger' : 'plain'}" style="margin-left:auto;height:18px;line-height:18px">${t.stText || (t.st === 'ok' ? '正常' : t.st === 'warn' ? '留意' : t.st === 'danger' ? '异常' : '未配置')}</em>
+            </div>
+            <div class="hx-tile-v">${esc(t.value)}<small>${esc(t.unit)}</small></div>
+            <div class="hx-tile-f">${esc(t.note)}</div>
+          </div>`).join('')}
+      </div>
+    </div>
+  </div>
+
+  <div class="sec hx-meters">
+    ${meters.map((m) => `
+      <div class="hx-mtr">
+        <div class="hx-mtr-k">${ico(m.key === 'cpu' ? 'cpu' : m.key === 'mem' ? 'memory' : m.key === 'disk' ? 'disk' : m.key === 'net' ? 'globe' : 'temp', 13)}${m.label}
+          <em class="chip ${levelOf(m.p, 70, 88)}" style="height:18px;line-height:18px">${levelOf(m.p, 70, 88) === 'ok' ? '正常' : levelOf(m.p, 70, 88) === 'warn' ? '偏高' : '告急'}</em>
+        </div>
+        <div class="hx-mtr-v">${m.value}<small>${m.unit}</small></div>
+        <div class="bar ${levelOf(m.p, 70, 88)}"><i style="width:${clamp(m.p, 0, 100)}%"></i></div>
+        ${m.spark ? `<svg class="hx-spark" viewBox="0 0 120 26" preserveAspectRatio="none"><path d="${m.spark}" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" style="stroke:${levelOf(m.p, 70, 88) === 'ok' ? '#165dff' : levelOf(m.p, 70, 88) === 'warn' ? '#ff7d00' : '#f53f3f'}"></path></svg>` : '<div style="height:26px"></div>'}
+        <div class="hx-mtr-sub" title="${esc(m.sub)}">${esc(m.sub)}</div>
+      </div>`).join('')}
+  </div>
+
+  <div class="sec hx-remote">
+    ${remoteTiles.map((t) => `
+      <div class="hx-tile" data-act="nav" data-page="${t.k === 'ip' ? 'remote' : t.k === 'dns' || t.k === 'cert' ? 'cert' : 'proxy'}">
+        <div class="hx-tile-h">${ico(t.k === 'ip' ? 'globe' : t.k === 'dns' ? 'link' : t.k === 'cert' ? 'key' : t.k === 'proxy' ? 'layers' : 'tunnel', 13)}${t.label}
+          <em class="chip plain" style="margin-left:auto;height:18px;line-height:18px">${t.st === 'plain' ? '未配置' : t.st}</em></div>
+        <div class="hx-tile-v ${t.mono ? 'mono' : ''} ${String(t.value).length > 15 ? 'sm' : ''}">${esc(t.value)}</div>
+        <div class="hx-tile-f">${esc(t.note)}</div>
+      </div>`).join('')}
+  </div>
+
+  <div class="sec hx-cols3">
+    <div class="hx-col">
+      <div class="hx-ct">${ico('bolt', 14)}吃资源的程序
+        <span class="hx-lg"><i class="cpu"></i>CPU<i class="mem"></i>内存</span>
+        <span class="more" data-act="nav" data-page="services">全部进程 ›</span>
+      </div>
+      ${procs.length ? procs.map((p) => `
+        <div class="hx-prow">
+          <span class="hx-pico">${ico('terminal', 12)}</span>
+          <span class="hx-pname" title="${esc(p.args || p.comm)}">${esc(p.comm)}</span>
+          <span class="hx-pbars">
+            <span class="hx-pbar cpu"><i style="width:${clamp(p.cpu, 0, 100)}%"></i></span>
+            <span class="hx-pbar mem"><i style="width:${clamp(p.mem_pct * 3, 0, 100)}%"></i></span>
+          </span>
+          <span class="hx-pcpu">${p.cpu.toFixed(1)}%</span>
+          <span class="hx-pmem">${p.mem_pct.toFixed(1)}%</span>
+        </div>`).join('') : '<div class="empty">暂无数据</div>'}
+    </div>
+
+    <div class="hx-col">
+      <div class="hx-ct">${ico('docker', 14)}Docker<span class="more" data-act="nav" data-page="docker">管理 ›</span></div>
+      <div class="hx-dk-top">
+        <div class="hx-dk"><b>${dk.running || 0}<small>/${dk.total || 0}</small></b><span>容器运行中</span></div>
+        <div class="hx-dk"><b>${dk.projects || 0}</b><span>编排项目</span></div>
+        <div class="hx-dk"><b>${dk.images || 0}</b><span>本地镜像</span></div>
+        <div class="hx-dk"><b class="hx-ok">${0}</b><span>可更新</span></div>
+      </div>
+      <div class="hx-dk-line"><i class="s-img"></i>镜像 ${esc(dk.img_text || '—')}<b>可回收 ${esc(dk.img_reclaim || '—')}</b></div>
+      <div class="hx-dk-line"><i class="s-build"></i>构建缓存 ${esc(dk.build_text || '—')}<b>可清理 ${esc(dk.build_reclaim || '—')}</b></div>
+      <div class="hx-dk-line"><i class="s-ctr"></i>容器占用 ${esc(dk.ctr_text || '—')}<b>数据卷 ${esc(dk.data_count || '—')}</b></div>
+    </div>
+
+    <div class="hx-col">
+      <div class="hx-ct">${ico('wifi', 14)}网络连接 <span class="tiny muted" style="font-weight:400">${(d.conns || []).length ? (d.conns || []).length + ' 条活跃' : (net.ifaces || []).length + ' 个网卡'}</span>
+        <span class="more" data-act="nav" data-page="network">全部连接 ›</span></div>
+      ${(d.conns || []).length
+      ? (d.conns || []).slice(0, 6).map((c) => `
+        <div class="hx-conn"><span class="dot"></span>
+          <span class="grow ellip mono" style="font-size:12px">${esc(c.remote)}</span>
+          <span class="tiny muted">${esc((c.local || '').split(':').pop())}</span>
+        </div>`).join('')
+      : (net.ifaces || []).slice(0, 5).map((i) => `
+        <div class="hx-conn"><span class="dot" style="background:${i.has_v4 ? '#00b42a' : '#c9cdd4'}"></span>
+          <span class="grow ellip">${esc(i.name)} <span class="tiny muted">${esc(i.ip || '无地址')}</span></span>
+          <span class="tiny muted">↓${fmtBytes(i.rx_rate)}/s</span>
+        </div>`).join('') || '<div class="empty">暂无数据</div>'}
+    </div>
+  </div>
+
+  <div class="sec hx-cols2">
+    <div class="hx-col">
+      <div class="hx-ct">${ico('disk', 14)}存储空间 <span class="tiny muted" style="font-weight:400">已用 ${fmtBytes(disks.reduce((a, b) => a + b.used, 0))} / ${fmtBytes(disks.reduce((a, b) => a + b.total, 0))}</span>
+        <span class="more" data-act="nav" data-page="disk">详情 ›</span></div>
+      ${disks.length ? disks.slice(0, 4).map((x) => `
+        <div class="fs-row">
+          <div class="row between"><span class="fs-mount">${esc(x.mount)}</span><span class="tiny muted">${fmtBytes(x.used)} / ${fmtBytes(x.total)} · ${x.percent.toFixed(0)}%</span></div>
+          <div class="bar ${levelOf(x.percent, 82, 92)}" style="margin-top:6px"><i style="width:${clamp(x.percent, 0, 100)}%"></i></div>
+          <div class="fs-foot"><span>${esc(x.device)} · ${esc(x.fstype)}</span><span>可用 ${fmtBytes(x.avail)}</span></div>
+        </div>`).join('') : '<div class="empty">暂无存储卷</div>'}
+    </div>
+
+    <div class="hx-col">
+      <div class="hx-ct">${ico('bell', 14)}最近发生了什么<span class="more" data-act="nav" data-page="notify">全部记录 ›</span></div>
+      <div id="homeEvents"><div class="empty">正在读取…</div></div>
+    </div>
+  </div>`;
+
+  loadHomeEvents();
+}
+
+async function loadHomeEvents() {
+  try {
+    const d = await api('/api/notify');
+    S.unread = d.unread;
+    const box = $('#homeEvents');
+    if (!box) return;
+    const list = (d.events || []).slice(0, 5);
+    box.innerHTML = list.length ? list.map((e) => `
+      <div class="ev-row">
+        <span class="ev-ico ${e.level}">${ico(e.level === 'danger' ? 'alert' : e.level === 'warn' ? 'alert' : 'check', 12)}</span>
+        <div class="grow">
+          <div class="ev-t">${esc(e.title)}</div>
+          <div class="ev-b">${esc(e.body)} · ${timeAgo(e.time)}</div>
+        </div>
+      </div>`).join('') : '<div class="empty">还没有任何记录（运行监控、体检报告都会出现在这里）</div>';
+  } catch (e) { /* ignore */ }
+}

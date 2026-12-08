@@ -1,0 +1,7 @@
+# 构建产物
+app/bin/
+*.fpk
+scripts/_patch*.py
+# 临时
+*.log
+.DS_Store

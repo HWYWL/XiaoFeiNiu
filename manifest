@@ -1,0 +1,16 @@
+appname               = com.yi.xiaofeiniu
+version               = 1.0.0
+display_name          = 小飞牛
+desc                  = 小飞牛（XiaoFeiNiu）是飞牛 fnOS 上的一站式系统管家：首页总览、一键体检、威胁防护、网络连接与网络工具、服务进程、通知中心、硬盘存储、硬件信息、Docker、快捷桌面、应用商店、系统清理、空间分析、访问总览与内网穿透，全部数据取自本机，不外传。
+platform              = all
+source                = thirdparty
+maintainer            = 一叶秋枫
+maintainer_url        = https://github.com/HWYWL
+distributor           = 一叶秋枫
+distributor_url       = https://github.com/HWYWL
+desktop_uidir         = ui
+desktop_applaunchname = com.yi.xiaofeiniu.Application
+service_port          = 38090
+checkport             = false
+ctl_stop              = true
+os_min_version        = 0.8.0

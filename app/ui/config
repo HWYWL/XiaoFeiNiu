@@ -1,0 +1,17 @@
+{
+  ".url": {
+    "com.yi.xiaofeiniu.Application": {
+      "title": "小飞牛",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/xiaofeiniu",
+      "gatewaySocket": "app.sock",
+      "url": "/app/xiaofeiniu",
+      "allUsers": true,
+      "control": {
+        "accessPerm": "readonly"
+      }
+    }
+  }
+}

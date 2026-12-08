@@ -1,0 +1,406 @@
+package main
+
+import (
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Iface struct {
+	Name     string   `json:"name"`
+	IP       string   `json:"ip"`
+	IP6      string   `json:"ip6"`
+	MAC      string   `json:"mac"`
+	State    string   `json:"state"`
+	Speed    string   `json:"speed"`
+	Kind     string   `json:"kind"`
+	RxBytes  uint64   `json:"rx_bytes"`
+	TxBytes  uint64   `json:"tx_bytes"`
+	RxRate   float64  `json:"rx_rate"`
+	TxRate   float64  `json:"tx_rate"`
+	Aliases  []string `json:"aliases"`
+	Master   string   `json:"master"`
+	HasV4    bool     `json:"has_v4"`
+	IsWan    bool     `json:"is_wan"`
+	RxErrors uint64   `json:"rx_errors"`
+}
+
+var (
+	rateMu   sync.Mutex
+	lastRate map[string]netCounters
+	lastRateT = time.Now()
+	rateOut  = map[string][2]float64{}
+)
+
+func interfaces() []Iface {
+	entries, _ := os.ReadDir("/sys/class/net")
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	counters := readNetCounters()
+
+	rateMu.Lock()
+	if lastRate == nil {
+		lastRate = counters
+		lastRateT = time.Now()
+	}
+	dt := time.Since(lastRateT).Seconds()
+	if dt > 0.4 {
+		for name, c := range counters {
+			p, okp := lastRate[name]
+			if !okp || dt <= 0 {
+				continue
+			}
+			rx, tx := 0.0, 0.0
+			if c.rx >= p.rx {
+				rx = float64(c.rx-p.rx) / dt
+			}
+			if c.tx >= p.tx {
+				tx = float64(c.tx-p.tx) / dt
+			}
+			rateOut[name] = [2]float64{rx, tx}
+		}
+		lastRate = counters
+		lastRateT = time.Now()
+	}
+	rates := make(map[string][2]float64, len(rateOut))
+	for k, v := range rateOut {
+		rates[k] = v
+	}
+	rateMu.Unlock()
+
+	var out []Iface
+	for _, name := range names {
+		if name == "lo" {
+			continue
+		}
+		ifi := Iface{Name: name, Kind: ifaceKind(name)}
+		base := "/sys/class/net/" + name
+		if b, err := os.ReadFile(base + "/address"); err == nil {
+			ifi.MAC = strings.TrimSpace(string(b))
+		}
+		if b, err := os.ReadFile(base + "/operstate"); err == nil {
+			ifi.State = strings.TrimSpace(string(b))
+		}
+		if b, err := os.ReadFile(base + "/speed"); err == nil {
+			if v, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64); err == nil && v > 0 {
+				ifi.Speed = strconv.FormatInt(v, 10) + " Mb/s"
+			}
+		}
+		if b, err := os.ReadFile(base + "/master"); err == nil || true {
+			_ = b
+		}
+		if link, err := os.Readlink(base + "/master"); err == nil {
+			ifi.Master = link[strings.LastIndex(link, "/")+1:]
+		}
+		if nic, err := net.InterfaceByName(name); err == nil {
+			for _, a := range addrsOf(nic) {
+				ip, _, err := net.ParseCIDR(a.String())
+				if err != nil {
+					continue
+				}
+				if ip.To4() != nil {
+					if ifi.IP == "" {
+						ifi.IP = ip.String()
+					} else {
+						ifi.Aliases = append(ifi.Aliases, ip.String())
+					}
+					ifi.HasV4 = true
+				} else if ifi.IP6 == "" && !strings.HasPrefix(ip.String(), "fe80") {
+					ifi.IP6 = ip.String()
+				}
+			}
+		}
+		if c, okp := counters[name]; okp {
+			ifi.RxBytes = c.rx
+			ifi.TxBytes = c.tx
+		}
+		if r, okp := rates[name]; okp {
+			ifi.RxRate = round2(r[0])
+			ifi.TxRate = round2(r[1])
+		}
+		out = append(out, ifi)
+	}
+	return out
+}
+
+func ifaceKind(name string) string {
+	switch {
+	case strings.HasPrefix(name, "br-") || name == "docker0":
+		return "bridge"
+	case strings.HasPrefix(name, "veth"):
+		return "veth"
+	case name == "eth0-ovs" || name == "ovs-system":
+		return "ovs"
+	case strings.HasPrefix(name, "wlan") || strings.HasPrefix(name, "wl"):
+		return "wifi"
+	case strings.HasPrefix(name, "eth") || strings.HasPrefix(name, "en"):
+		return "eth"
+	case strings.HasPrefix(name, "tailscale"):
+		return "vpn"
+	default:
+		return "other"
+	}
+}
+
+type Port struct {
+	Proto   string `json:"proto"`
+	Addr    string `json:"addr"`
+	Port    string `json:"port"`
+	Process string `json:"process"`
+	PID     string `json:"pid"`
+}
+
+func listeningPorts() []Port {
+	out, err := exec.Command("ss", "-lntupH").Output()
+	if err != nil {
+		out, err = exec.Command("ss", "-lntuH").Output()
+		if err != nil {
+			return nil
+		}
+	}
+	var rows []Port
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 5 {
+			continue
+		}
+		p := Port{Proto: f[0]}
+		local := f[4]
+		if i := strings.LastIndex(local, ":"); i > 0 {
+			p.Addr = strings.Trim(local[:i], "[]*")
+			p.Port = local[i+1:]
+		}
+		if len(f) >= 7 && strings.Contains(f[5], "users:") {
+			proc := f[6]
+			proc = strings.Trim(proc, "\"")
+			if i := strings.Index(proc, "\""); i > 0 {
+				proc = proc[:i]
+			}
+			p.Process = proc
+		} else if len(f) >= 6 {
+			users := f[len(f)-1]
+			if strings.Contains(users, "users:") {
+				s := strings.TrimPrefix(users, "users:")
+				s = strings.Trim(s, "()\"")
+				parts := strings.Split(s, ",")
+				if len(parts) > 0 {
+					p.Process = strings.Trim(parts[0], "\"")
+				}
+			}
+		}
+		rows = append(rows, p)
+	}
+	return rows
+}
+
+type Conn struct {
+	Local  string `json:"local"`
+	Remote string `json:"remote"`
+	State  string `json:"state"`
+	Proc   string `json:"proc"`
+}
+
+func establishedConns() []Conn {
+	out, err := exec.Command("ss", "-tnpH", "state", "established").Output()
+	if err != nil {
+		return nil
+	}
+	var rows []Conn
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 4 {
+			continue
+		}
+		rows = append(rows, Conn{State: f[0], Local: f[2], Remote: f[3]})
+	}
+	return rows
+}
+
+func defaultGateway() string {
+	b, err := os.ReadFile("/proc/net/route")
+	if err != nil {
+		return "—"
+	}
+	for _, line := range strings.Split(string(b), "\n")[1:] {
+		f := strings.Fields(line)
+		if len(f) < 4 {
+			continue
+		}
+		if f[1] == "00000000" {
+			v, err := strconv.ParseUint(f[2], 16, 32)
+			if err != nil {
+				continue
+			}
+			return net.IPv4(byte(v), byte(v>>8), byte(v>>16), byte(v>>24)).String()
+		}
+	}
+	return "—"
+}
+
+func dnsServers() []string {
+	b, err := os.ReadFile("/etc/resolv.conf")
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 2 && f[0] == "nameserver" {
+			out = append(out, f[1])
+		}
+	}
+	return out
+}
+
+var (
+	publicIPMu   sync.Mutex
+	publicIPVal  string
+	publicIPT    time.Time
+)
+
+func publicIP() string {
+	publicIPMu.Lock()
+	defer publicIPMu.Unlock()
+	if time.Since(publicIPT) < 10*time.Minute && publicIPVal != "" {
+		return publicIPVal
+	}
+	client := &http.Client{Timeout: 2500 * time.Millisecond}
+	for _, u := range []string{"https://api.ipify.org", "https://myip.ipip.net", "http://ip.3322.net"} {
+		resp, err := client.Get(u)
+		if err != nil {
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
+		resp.Body.Close()
+		s := strings.TrimSpace(string(body))
+		if ip := net.ParseIP(s); ip != nil {
+			publicIPVal, publicIPT = s, time.Now()
+			return s
+		}
+		if i := strings.Index(s, "当前 IP："); i >= 0 {
+			f := strings.Fields(s[i+len("当前 IP："):])
+			if len(f) > 0 {
+				publicIPVal, publicIPT = f[0], time.Now()
+				return f[0]
+			}
+		}
+	}
+	publicIPT = time.Now()
+	return ""
+}
+
+func apiNetwork(w http.ResponseWriter, r *http.Request) {
+	ifs := interfaces()
+	dns := dnsServers()
+	gw := defaultGateway()
+	ports := listeningPorts()
+	conns := establishedConns()
+	var rx, tx float64
+	var trx, ttx uint64
+	for _, i := range ifs {
+		rx += i.RxRate
+		tx += i.TxRate
+		trx += i.RxBytes
+		ttx += i.TxBytes
+	}
+	ok(w, map[string]any{
+		"ifaces":     ifs,
+		"gateway":    gw,
+		"dns":        dns,
+		"ports":      ports,
+		"conns":      conns,
+		"rx":         round2(rx),
+		"tx":         round2(tx),
+		"total_rx":   trx,
+		"total_tx":   ttx,
+		"public_ip":  publicIP(),
+		"hostname":   hostname(),
+		"history":    history(),
+		"listen_cnt": len(ports),
+		"conn_cnt":   len(conns),
+	})
+}
+
+type DiagResult struct {
+	OK      bool     `json:"ok"`
+	Title   string   `json:"title"`
+	Lines   []string `json:"lines"`
+	Elapsed string   `json:"elapsed"`
+	Error   string   `json:"error,omitempty"`
+}
+
+func apiNetdiag(w http.ResponseWriter, r *http.Request) {
+	target := strings.TrimSpace(r.URL.Query().Get("target"))
+	kind := r.URL.Query().Get("kind")
+	if target == "" {
+		ok(w, map[string]any{"dns": dnsServers(), "gateway": defaultGateway(), "public_ip": publicIP(), "hostname": hostname()})
+		return
+	}
+	start := time.Now()
+	var args []string
+	switch kind {
+	case "ping":
+		args = []string{"-c", "4", "-W", "2", target}
+	case "dns":
+		args = []string{target}
+	case "trace":
+		args = []string{"-m", "8", "-w", "1", target}
+	case "port":
+		host, port := target, "80"
+		if i := strings.LastIndex(target, ":"); i > 0 {
+			host, port = target[:i], target[i+1:]
+		}
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 3*time.Second)
+		el := time.Since(start).Round(time.Millisecond).String()
+		if err != nil {
+			ok(w, DiagResult{OK: false, Title: "端口探测", Lines: []string{"连接 " + target + " 失败", err.Error()}, Elapsed: el})
+			return
+		}
+		conn.Close()
+		ok(w, DiagResult{OK: true, Title: "端口探测", Lines: []string{"TCP " + target + " 连接成功"}, Elapsed: el})
+		return
+	default:
+		args = []string{"-c", "4", target}
+	}
+	cmdName := "ping"
+	if kind == "dns" {
+		cmdName = "nslookup"
+		if _, err := exec.LookPath(cmdName); err != nil {
+			cmdName = "getent"
+			args = []string{"hosts", target}
+		}
+	}
+	if kind == "trace" {
+		cmdName = "traceroute"
+	}
+	if _, err := exec.LookPath(cmdName); err != nil {
+		ok(w, DiagResult{OK: false, Title: "网络工具", Error: "系统缺少命令：" + cmdName})
+		return
+	}
+	ctx, cancel := contextWithTimeout(20 * time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, cmdName, args...).CombinedOutput()
+	el := time.Since(start).Round(time.Millisecond).String()
+	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	res := DiagResult{OK: err == nil, Title: cmdName + " " + target, Lines: lines, Elapsed: el}
+	if err != nil {
+		res.Error = err.Error()
+	}
+	ok(w, res)
+}
+
+func addrsOf(nic *net.Interface) []net.Addr {
+	addrs, err := nic.Addrs()
+	if err != nil {
+		return nil
+	}
+	return addrs
+}

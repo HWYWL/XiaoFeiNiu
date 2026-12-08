@@ -1,0 +1,9 @@
+#!/bin/bash
+
+### 修改应用设置后执行：重启服务让新参数生效。
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+"${DIR}/main" stop >/dev/null 2>&1
+"${DIR}/main" start >/dev/null 2>&1
+
+exit 0

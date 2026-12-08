@@ -1,0 +1,104 @@
+# 小飞牛 · XiaoFeiNiu
+
+飞牛 fnOS 上的一站式系统管家。参考「牛管家」的信息架构与交互方式，用 Go + 原生 JS 重新实现的一套管理面板：
+打开一屏能看到这台机器现在好不好，点几下能把该清的东西清掉、该看的项看明白。
+
+- 单二进制、无外部依赖（不依赖 Python / Node / Docker），装完即用
+- 全部数据取自本机 `/proc`、`/sys`、`docker`、`systemctl`、`ss`，不上传任何信息
+- 前后端一体打包为 `.fpk`，走飞牛统一网关（Unix Socket + `127.0.0.1:38090`）
+
+## 功能
+
+| 分组 | 页面 | 说明 |
+| --- | --- | --- |
+| — | 首页 | 健康度环、今日三件事、四宫格状态、五格资源水位（含迷你趋势）、远程访问五行、吃资源的程序 / Docker / 活跃连接三栏、存储空间、最近事件 |
+| 看护 | 一键体检 | 10 项检查（温度/内存/存储/硬盘健康/服务/容器/SSH/防火墙/端口/更新）+ 评分 + 历史记录 |
+| 看护 | 威胁防护 | SSH 配置解析、防火墙规则、端口暴露面评估、可疑端口标记、可登录账号 |
+| 看护 | 网络连接 | 网卡状态与实时速率、监听端口、已建立连接、网关与 DNS |
+| 看护 | 网络工具 | ping / 端口探测 / DNS 解析 / 路由追踪，直接调用系统命令 |
+| 看护 | 服务进程 | 按 CPU 排序的进程表（两次采样求差）、systemd 服务状态、失败单元 |
+| 看护 | 通知中心 | 阈值告警落库、未读角标、按分类筛选、一键已读 |
+| 设备 | 硬盘存储 | 硬盘型号/容量/挂载/寿命（eMMC life_time）、文件系统用量、磁盘 IO 累计读写 |
+| 设备 | 硬件信息 | CPU 型号（ARM 按 CPU part 反查）、频率、缓存、内存/交换、温度传感器、网卡 |
+| 设备 | Docker | 容器（CPU/内存/端口/启停重启）、镜像、网络、数据卷 |
+| 设备 | 快捷桌面 | 已装应用入口汇总，带图标与运行状态 |
+| 设备 | 应用商店 | 读取 `/var/apps` 的 manifest，列出已安装应用 |
+| 设备 | 系统清理 | 软件包缓存 / journal 日志 / 临时文件 / 日志 / Docker 悬空镜像、构建缓存、停止容器，勾选后真删 |
+| 设备 | 空间分析 | `du` 逐层下钻，谁占地方一目了然；另列 200MB 以上大文件 |
+| 远程访问 | 访问总览 | 公网 IP、域名、证书、80/443、DDNS/隧道/反代进程探测 |
+| 远程访问 | 公网直连 | 证书列表（到期天数分级）、公网可达性 |
+| 远程访问 | 内网穿透 | Cloudflared / FRP / DDNS 运行状态与配置引导 |
+| 系统 | 软件设置 | 刷新间隔、告警阈值、菜单显隐、数据目录 |
+| 系统 | 关于产品 | 版本、构建号、主机信息、更新记录 |
+| — | 监控大屏 | `#/screen` 独立大屏：四格核心指标 + CPU 柱状趋势，3 秒刷新 |
+
+## 目录结构
+
+```
+xiaofeiniu/
+├── manifest              # fnOS 应用清单
+├── ICON.PNG / ICON_256.PNG
+├── cmd/                  # fnOS 生命周期脚本（start/stop/status + 安装/升级回调）
+├── config/               # privilege（root 运行）、resource
+├── app/                  # 安装后落到 /var/apps/com.yi.xiaofeiniu/target
+│   ├── bin/xiaofeiniu    # 交叉编译产物（构建时生成）
+│   └── ui/               # 桌面入口配置与图标
+├── src/                  # 后端源码
+│   ├── main.go           # 路由、网关前缀剥离、静态资源
+│   ├── sys.go            # 主机/CPU/内存/进程采样与趋势缓冲
+│   ├── disks.go          # 挂载点、块设备、SMART、IO
+│   ├── net.go            # 网卡、端口、连接、ping/trace
+│   ├── docker.go         # 容器/镜像/网络/卷/体积
+│   ├── security.go       # SSH、防火墙、账号、端口风险
+│   ├── checkup.go        # 体检项与评分
+│   ├── cleanup.go        # 清理扫描与执行
+│   ├── space.go          # 目录体积与大文件
+│   ├── apps.go           # 已装应用与图标代理
+│   ├── remote.go         # 公网/证书/隧道探测
+│   ├── store.go          # 设置、通知、阈值巡检
+│   └── web/              # 前端（index.html / app.js / pages*.js / style.css）
+└── scripts/
+    ├── build.sh          # 编译 + fnpack 打包
+    ├── make_icon.py      # 生成图标
+    └── deploy_test.py    # 推到 NAS 跑临时实例（调试用）
+```
+
+## 构建
+
+需要 Go 1.23+ 与飞牛官方打包工具 [fnpack](https://developer.fnnas.com/)（本机路径 `D:\Program Files\fnpack\fnpack`）。
+
+```bash
+ARCH=arm64 bash scripts/build.sh     # aarch64 设备（本项目实测环境）
+ARCH=amd64 bash scripts/build.sh     # x86_64 设备
+```
+
+产物：`com.yi.xiaofeiniu.fpk`。
+
+## 安装
+
+飞牛桌面 → 应用中心 → 手动安装 → 选择 `com.yi.xiaofeiniu.fpk`。
+安装后应用入口在桌面/应用列表里，地址为 `/app/xiaofeiniu`（网关），服务同时监听 `127.0.0.1:38090`。
+
+卸载不会删除 `/vol1/@appconf` 之外的数据目录（`TRIM_PKGVAR/data`），重装后体检历史与通知还在。
+
+## 接口
+
+所有接口返回 `{"ok":true,"data":...}`，出错返回 `{"ok":false,"error":"..."}`。
+
+```
+GET  /api/ping              GET  /api/overview       GET  /api/checkup
+POST /api/checkup/run       GET  /api/hardware       GET  /api/disk
+GET  /api/docker            POST /api/docker/action  GET  /api/services
+GET  /api/network           GET  /api/netdiag        GET  /api/security
+GET  /api/cleanup/scan      POST /api/cleanup/run    GET  /api/space?path=
+GET  /api/apps              GET  /api/appicon        GET  /api/notify
+POST /api/notify/read       GET  /api/settings       POST /api/settings/save
+GET  /api/remote            GET  /api/about
+```
+
+## 说明
+
+- 应用以 root 运行（`config/privilege` 里 `run-as: root`，并加入 `disk` 组），这样才能读 SMART、访问 `docker.sock`、清理系统缓存。所有写操作都只发生在清理页，且需要用户勾选 + 确认。
+- 体检在启动 2 秒后自动跑一次，之后每 30 分钟刷新一次；首页健康度因此不会空着。
+- 清理页的「应用日志」默认标记为「谨慎」，不会随默认勾选一起清。
+- 界面按 1440 宽度设计，<1180 收成两列，<820 走手机底栏布局。

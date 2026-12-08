@@ -1,0 +1,188 @@
+package main
+
+import (
+	"embed"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+//go:embed web
+var webFS embed.FS
+
+var (
+	version  = "1.0.0"
+	buildNum = "dev"
+	dataDir  string
+)
+
+func main() {
+	listen := flag.String("listen", env("APP_LISTEN", "127.0.0.1:38090"), "tcp listen address")
+	sock := flag.String("sock", env("APP_SOCK", ""), "unix socket path")
+	flag.StringVar(&dataDir, "data", env("APP_DATA_DIR", "/tmp/xiaofeiniu"), "data dir")
+	flag.Parse()
+
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		log.Printf("data dir: %v", err)
+	}
+
+	loadSettings()
+	loadNotify()
+	initCheckCache()
+	startSampler()
+	startWatcher()
+	startupCheckup()
+
+	mux := http.NewServeMux()
+	registerAPI(mux)
+
+	static, err := fs.Sub(webFS, "web")
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux.Handle("/", spaHandler(http.FileServer(http.FS(static)), static))
+
+	errs := make(chan error, 2)
+	// 飞牛统一网关不改写路径：请求会带着 /app/xiaofeiniu 前缀进来，这里先剥掉
+	prefix := env("APP_PREFIX", "/app/xiaofeiniu")
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if prefix != "" && strings.HasPrefix(r.URL.Path, prefix) {
+			r.URL.Path = strings.TrimPrefix(r.URL.Path, prefix)
+			if r.URL.Path == "" {
+				r.URL.Path = "/"
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
+
+	if *sock != "" {
+		_ = os.Remove(*sock)
+		ln, err := net.Listen("unix", *sock)
+		if err != nil {
+			log.Printf("unix socket %s: %v", *sock, err)
+		} else {
+			_ = os.Chmod(*sock, 0o666)
+			log.Printf("listening unix:%s", *sock)
+			go func() { errs <- (&http.Server{Handler: handler}).Serve(ln) }()
+		}
+	}
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		log.Fatalf("listen %s: %v", *listen, err)
+	}
+	log.Printf("小飞牛 %s listening %s", version, *listen)
+	go func() { errs <- (&http.Server{Handler: handler}).Serve(ln) }()
+	log.Fatal(<-errs)
+}
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+// spaHandler 让前端静态资源直出，其余路径回 index.html（单页应用）
+func spaHandler(fileServer http.Handler, static fs.FS) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := strings.TrimPrefix(r.URL.Path, "/")
+		if p == "" {
+			p = "index.html"
+		}
+		if f, err := static.Open(p); err == nil {
+			_ = f.Close()
+			if strings.HasPrefix(p, "assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=86400")
+			} else {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
+			fileServer.ServeHTTP(w, r)
+			return
+		}
+		r.URL.Path = "/"
+		w.Header().Set("Cache-Control", "no-cache")
+		fileServer.ServeHTTP(w, r)
+	})
+}
+
+func registerAPI(mux *http.ServeMux) {
+	h := func(path string, fn func(http.ResponseWriter, *http.Request)) {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			defer func() {
+				if rec := recover(); rec != nil {
+					log.Printf("panic %s: %v", path, rec)
+					writeJSON(w, 500, map[string]any{"ok": false, "error": fmt.Sprint(rec)})
+				}
+			}()
+			fn(w, r)
+		})
+	}
+
+	h("/api/ping", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"ok": true, "app": "xiaofeiniu", "version": version, "build": buildNum, "time": time.Now().Unix()})
+	})
+	h("/api/overview", apiOverview)
+	h("/api/checkup", apiCheckup)
+	h("/api/checkup/run", apiCheckupRun)
+	h("/api/hardware", apiHardware)
+	h("/api/disk", apiDisk)
+	h("/api/docker", apiDocker)
+	h("/api/docker/action", apiDockerAction)
+	h("/api/services", apiServices)
+	h("/api/network", apiNetwork)
+	h("/api/netdiag", apiNetdiag)
+	h("/api/security", apiSecurity)
+	h("/api/cleanup/scan", apiCleanupScan)
+	h("/api/cleanup/run", apiCleanupRun)
+	h("/api/space", apiSpace)
+	h("/api/apps", apiApps)
+	h("/api/appicon", apiAppIcon)
+	h("/api/notify", apiNotify)
+	h("/api/notify/read", apiNotifyRead)
+	h("/api/settings", apiSettings)
+	h("/api/settings/save", apiSettingsSave)
+	h("/api/remote", apiRemote)
+	h("/api/about", apiAbout)
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.WriteHeader(code)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+}
+
+func fail(w http.ResponseWriter, err error) {
+	writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error()})
+}
+
+func ok(w http.ResponseWriter, v any) {
+	writeJSON(w, 200, map[string]any{"ok": true, "data": v})
+}
+
+func dataPath(name string) string { return filepath.Join(dataDir, name) }
+
+// startupCheckup 启动后先跑一次体检，首页健康度不是空的；之后每 30 分钟刷新
+func startupCheckup() {
+	go func() {
+		time.Sleep(2 * time.Second)
+		for {
+			res := checkupResult()
+			checkMu.Lock()
+			lastCheck = &res
+			checkMu.Unlock()
+			persistCheck(&res)
+			time.Sleep(30 * time.Minute)
+		}
+	}()
+}

@@ -1,0 +1,8 @@
+#!/bin/bash
+
+### 卸载时执行：只停服务，数据目录保留，重装后历史还在。
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+"${DIR}/main" stop >/dev/null 2>&1
+
+exit 0
