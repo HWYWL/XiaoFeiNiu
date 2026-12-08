@@ -100,6 +100,12 @@ function sparkPath(arr, key, w = 120, h = 26) {
   return vals.map((v, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)} ${(h - ((v - min) / span) * (h - 4) - 2).toFixed(1)}`).join(' ');
 }
 
+/* 存储没有时间序列，用一条按占用率定位的平线占位（与参考应用观感一致） */
+function flatSpark(p, w = 120, h = 26) {
+  const y = (h - 4 - (clamp(p, 0, 100) / 100) * (h - 8)).toFixed(1);
+  return `M0 ${y} L${w} ${y}`;
+}
+
 /* ---------------- 导航 ---------------- */
 const NAV = [
   { group: '', items: [{ id: 'home', name: '首页', ico: 'home' }] },
@@ -295,9 +301,9 @@ function renderHome(view, d) {
   const meters = [
     { key: 'cpu', label: 'CPU', value: cpu.percent.toFixed(1), unit: '%', p: cpu.percent, sub: '负载 ' + (d.load || [0, 0, 0]).join(' / '), spark: sparkPath(hist, 'cpu') },
     { key: 'mem', label: '内存', value: mem.percent.toFixed(1), unit: '%', p: mem.percent, sub: fmtBytes(mem.used) + ' / ' + fmtBytes(mem.total) + '，可用 ' + fmtBytes(mem.available), spark: sparkPath(hist, 'mem') },
-    { key: 'disk', label: '存储', value: worst.percent.toFixed(0), unit: '%', p: worst.percent, sub: worst.mount + ' · ' + fmtBytes(worst.used) + ' / ' + fmtBytes(worst.total) },
+    { key: 'disk', label: '存储', value: worst.percent.toFixed(0), unit: '%', p: worst.percent, sub: fmtBytes(worst.used) + ' / ' + fmtBytes(worst.total) + ' · ' + disks.length + ' 盘区', spark: flatSpark(worst.percent) },
     { key: 'net', label: '网络', value: '↓' + fmtBytes(net.rx).split(' ')[0], unit: ' ' + fmtBytes(net.rx).split(' ')[1] + '/s', p: Math.min(100, (net.rx / (1024 * 1024)) * 20), sub: '上行 ' + fmtRate(net.tx) + '，累计 ↓' + fmtBytes(net.total ? net.total.rx : 0), spark: sparkPath(hist, 'rx') },
-    { key: 'temp', label: '温度', value: temp ? temp.toFixed(1) : '—', unit: temp ? '℃' : '', p: temp ? clamp((temp / 90) * 100, 0, 100) : 0, sub: '主板 ' + (temp ? temp.toFixed(0) : '—') + '℃ · ' + cpu.cores + ' 核 ' + esc(cpu.model || '') },
+    { key: 'temp', label: '温度', value: temp ? temp.toFixed(1) : '—', unit: temp ? '℃' : '', p: temp ? clamp((temp / 90) * 100, 0, 100) : 0, sub: '主板 ' + (temp ? temp.toFixed(0) : '—') + '℃ · ' + cpu.cores + ' 核 ' + esc(cpu.model || ''), stroke: temp >= 78 ? '#f53f3f' : temp >= 66 ? '#ff7d00' : '#ff9a2e', spark: sparkPath(hist, 'temp') || flatSpark(temp ? clamp((temp / 90) * 100, 0, 100) : 0) },
   ];
 
   const remoteTiles = [
@@ -362,7 +368,7 @@ function renderHome(view, d) {
         </div>
         <div class="hx-mtr-v">${m.value}<small>${m.unit}</small></div>
         <div class="bar ${levelOf(m.p, 70, 88)}"><i style="width:${clamp(m.p, 0, 100)}%"></i></div>
-        ${m.spark ? `<svg class="hx-spark" viewBox="0 0 120 26" preserveAspectRatio="none"><path d="${m.spark}" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" style="stroke:${levelOf(m.p, 70, 88) === 'ok' ? '#165dff' : levelOf(m.p, 70, 88) === 'warn' ? '#ff7d00' : '#f53f3f'}"></path></svg>` : '<div style="height:26px"></div>'}
+        ${m.spark ? `<svg class="hx-spark" viewBox="0 0 120 26" preserveAspectRatio="none"><path d="${m.spark}" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" style="stroke:${m.stroke || (levelOf(m.p, 70, 88) === 'ok' ? '#165dff' : levelOf(m.p, 70, 88) === 'warn' ? '#ff7d00' : '#f53f3f')}"></path></svg>` : '<div style="height:26px"></div>'}
         <div class="hx-mtr-sub" title="${esc(m.sub)}">${esc(m.sub)}</div>
       </div>`).join('')}
   </div>

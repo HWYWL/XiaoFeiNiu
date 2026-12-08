@@ -59,12 +59,13 @@ PAGES.security = async (view) => {
   view.innerHTML = pageHead('威胁防护', '账号、远程登录、防火墙与端口暴露') + '<div id="secBody"><div class="card"><div class="empty">正在检查…</div></div></div>';
   const d = await api('/api/security');
   const ssh = d.ssh, fw = d.firewall;
-  const high = (d.ports || []).filter((p) => p.risk !== 'ok').length;
+  const high = (d.ports || []).filter((p) => p.risk === 'danger').length;
+  const warnPorts = (d.ports || []).filter((p) => p.risk === 'warn').length;
   $('#secBody').innerHTML = `
     <div class="stat-grid sec">
       ${statCard('SSH 远程登录', ssh.enabled ? '已开启' : '已关闭', '', '端口 ' + ssh.port + (ssh.root_login ? ' · 允许 root' : ''), 'key')}
       ${statCard('防火墙', fw.active ? '已启用' : '未启用', '', fw.active ? fw.engine + ' ' + fw.rules + ' 条规则' : '没有生效的过滤规则', 'shield')}
-      ${statCard('高危端口', String(high), '个', '共 ' + (d.ports || []).length + ' 个监听端口', 'alert')}
+      ${statCard('高危端口', String(high), '个', '共 ' + (d.ports || []).length + ' 个监听端口' + (warnPorts ? ' · ' + warnPorts + ' 个需关注' : ''), 'alert')}
       ${statCard('系统更新', String(d.updates || 0), '个可更新', d.fail2ban ? '已安装 fail2ban' : '未安装 fail2ban', 'upload')}
     </div>
     <div class="card sec">

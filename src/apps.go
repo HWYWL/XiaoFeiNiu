@@ -40,6 +40,9 @@ func parseManifest(p string) map[string]string {
 		}
 		k := strings.TrimSpace(line[:i])
 		v := strings.TrimSpace(line[i+1:])
+		if len(v) >= 2 && strings.HasPrefix(v, "\"") && strings.HasSuffix(v, "\"") {
+			v = v[1 : len(v)-1]
+		}
 		if k == "changelog" {
 			continue
 		}
@@ -48,6 +51,115 @@ func parseManifest(p string) map[string]string {
 		}
 	}
 	return m
+}
+
+// readI18nCommon 读取飞牛应用的 i18n/zh 文件，返回 [common] 段键值。
+// 官方应用的 manifest 里常写 display_name="${common.display_name}"，
+// 真实文案放在 i18n 中，不解析就会把占位符直接显示出来。
+func readI18nCommon(appDir string) map[string]string {
+	out := map[string]string{}
+	for _, n := range []string{"zh", "zh-CN", "zh_CN"} {
+		b, err := os.ReadFile(filepath.Join(appDir, "i18n", n))
+		if err != nil {
+			continue
+		}
+		section := ""
+		sc := bufio.NewScanner(strings.NewReader(string(b)))
+		sc.Buffer(make([]byte, 1024*1024), 1024*1024)
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+				continue
+			}
+			if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+				section = strings.Trim(line, "[]")
+				continue
+			}
+			if section != "common" {
+				continue
+			}
+			i := strings.Index(line, "=")
+			if i <= 0 {
+				continue
+			}
+			k := strings.TrimSpace(line[:i])
+			v := strings.Trim(strings.TrimSpace(line[i+1:]), "\"")
+			if _, ok := out[k]; !ok {
+				out[k] = v
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return out
+}
+
+// resolveI18n 把 ${common.display_name} / $"common.desc" 这类占位符换成 i18n 文案。
+func resolveI18n(v string, i18n map[string]string) string {
+	if v == "" || (!strings.Contains(v, "${") && !strings.Contains(v, "$\"")) {
+		return v
+	}
+	s := v
+	for i := 0; i < 8; i++ {
+		start := strings.Index(s, "${")
+		endCh, endLen := "}", 1
+		if start < 0 {
+			start = strings.Index(s, "$\"")
+			endCh, endLen = "\"", 1
+		}
+		if start < 0 {
+			break
+		}
+		rel := strings.Index(s[start+2:], endCh)
+		if rel < 0 {
+			break
+		}
+		key := s[start+2 : start+2+rel]
+		rep := ""
+		if strings.Contains(key, ".") {
+			parts := strings.SplitN(key, ".", 2)
+			if parts[0] == "common" {
+				rep = i18n[parts[1]]
+			}
+		} else {
+			rep = i18n[key]
+		}
+		s = s[:start] + rep + s[start+2+rel+endLen:]
+	}
+	return strings.Trim(strings.TrimSpace(s), "\"")
+}
+
+// cleanHTML 去掉官方描述里的标签与实体，压成一行，供列表展示。
+func cleanHTML(s string) string {
+	if s == "" {
+		return ""
+	}
+	var b strings.Builder
+	depth := 0
+	for _, r := range s {
+		switch r {
+		case '<':
+			depth++
+		case '>':
+			if depth > 0 {
+				depth--
+			}
+		default:
+			if depth == 0 {
+				b.WriteRune(r)
+			}
+		}
+	}
+	out := b.String()
+	rep := [][2]string{
+		{"&nbsp;", " "}, {"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""},
+		{"&#39;", "'"}, {"&amp;", "&"}, {"\\n", " "}, {"\n", " "}, {"\t", " "},
+	}
+	for _, r := range rep {
+		out = strings.ReplaceAll(out, r[0], r[1])
+	}
+	return strings.Join(strings.Fields(out), " ")
 }
 
 func installedApps() []AppInfo {
@@ -75,7 +187,13 @@ func installedApps() []AppInfo {
 			Port:      m["service_port"],
 			Installed: m["install_time"],
 		}
-		if a.Title == "" {
+		if strings.Contains(a.Title, "$") || strings.Contains(a.Desc, "$") {
+			i18n := readI18nCommon(base)
+			a.Title = resolveI18n(a.Title, i18n)
+			a.Desc = resolveI18n(a.Desc, i18n)
+		}
+		a.Desc = cleanHTML(a.Desc)
+		if a.Title == "" || strings.Contains(a.Title, "$") {
 			a.Title = name
 		}
 		if a.Port != "" && portSet[a.Port] {
@@ -84,10 +202,21 @@ func installedApps() []AppInfo {
 		if fi, err := os.Stat(filepath.Join(base, "target", "app.sock")); err == nil && fi.Mode()&os.ModeSocket != 0 {
 			a.Running = true
 		}
-		if _, err := os.Stat(filepath.Join(base, "ICON.PNG")); err == nil {
-			a.Icon = "/api/appicon?name=" + name + "&size=64"
-		} else if _, err := os.Stat(filepath.Join(base, "ui", "images", "icon_64.png")); err == nil {
-			a.Icon = "/api/appicon?name=" + name + "&size=ui"
+		type iconCand struct {
+			rel  string
+			isUI bool
+		}
+		for _, cand := range []iconCand{
+			{"ICON.PNG", false}, {"ICON_256.PNG", false},
+			{"ui/images/icon_64.png", true}, {"ui/images/icon_128.png", true},
+		} {
+			if _, err := os.Stat(filepath.Join(base, filepath.FromSlash(cand.rel))); err == nil {
+				a.Icon = "/api/appicon?name=" + name
+				if cand.isUI {
+					a.Icon += "&size=ui"
+				}
+				break
+			}
 		}
 		if p := m["service_port"]; p != "" {
 			a.URL = "http://" + localIP() + ":" + p
@@ -98,8 +227,16 @@ func installedApps() []AppInfo {
 }
 
 func localIP() string {
+	// 优先物理网卡与 OVS 桥（飞牛常用 eth0-ovs），避开 docker0/br-* 这类内部网桥
+	for _, kind := range []string{"eth", "ovs", "wifi"} {
+		for _, i := range interfaces() {
+			if i.HasV4 && i.Kind == kind && i.IP != "" {
+				return i.IP
+			}
+		}
+	}
 	for _, i := range interfaces() {
-		if i.HasV4 && i.Kind == "eth" && i.IP != "" {
+		if i.HasV4 && i.IP != "" && i.Kind != "bridge" {
 			return i.IP
 		}
 	}
@@ -152,7 +289,7 @@ func apiAppIcon(w http.ResponseWriter, r *http.Request) {
 }
 
 func apiAbout(w http.ResponseWriter, r *http.Request) {
-	st, _ := os.Stat("/var/apps/xiaofeiniu")
+	st, _ := os.Stat("/var/apps/com.yi.xiaofeiniu")
 	var inst string
 	if st != nil {
 		inst = st.ModTime().Format("2006-01-02 15:04")

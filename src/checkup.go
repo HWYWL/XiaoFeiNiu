@@ -116,7 +116,11 @@ func checkupResult() CheckupResult {
 	failed := failedServices()
 	it = CheckItem{ID: "services", Name: "系统服务", Value: strconv.Itoa(len(failed)) + " 个异常", Page: "services"}
 	if len(failed) > 0 {
-		it.Level, it.Title, it.Desc = "warn", "有服务未启动", "失败的服务：" + strings.Join(head(failed, 4), "、") + "。"
+		more := ""
+		if len(failed) > 4 {
+			more = " 等 " + strconv.Itoa(len(failed)) + " 个"
+		}
+		it.Level, it.Title, it.Desc = "warn", "有服务处于失败状态", "失败的单元：" + strings.Join(head(failed, 4), "、") + more + "。"
 	} else {
 		it.Level, it.Title, it.Desc = "ok", "服务运行正常", "systemd 没有失败的单元。"
 	}

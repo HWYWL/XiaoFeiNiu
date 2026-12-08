@@ -96,9 +96,39 @@ func diskUsages() []DiskUsage {
 		seenDev[dev] = mount
 		out = append(out, d)
 	}
+	// trimafs 是 fnOS 给存储卷做的 fuse 视图（/fs 与 /vol1 同容量同用量）。
+	// /proc/mounts 里两者的先后顺序不固定，因此统一在收集完后按容量去重，
+	// 避免汇总容量时把同一块卷算两遍。
+	out = dropFuseMirror(out)
 	// 系统盘排前面，其余按挂载点
 	sortDisks(out)
 	return out
+}
+
+// dropFuseMirror 去掉与真实块设备容量相同的 fuse 镜像挂载（如 trimafs 的 /fs）。
+func dropFuseMirror(l []DiskUsage) []DiskUsage {
+	if len(l) < 2 {
+		return l
+	}
+	keep := make([]DiskUsage, 0, len(l))
+	for i, d := range l {
+		mirror := false
+		if d.FSType == "trimafs" || d.FSType == "fuse.trimafs" {
+			for j, o := range l {
+				if i == j || o.FSType == "trimafs" || o.FSType == "fuse.trimafs" {
+					continue
+				}
+				if o.Total == d.Total {
+					mirror = true
+					break
+				}
+			}
+		}
+		if !mirror {
+			keep = append(keep, d)
+		}
+	}
+	return keep
 }
 
 func sortDisks(l []DiskUsage) {
@@ -199,14 +229,27 @@ func diskDevices() []DiskDev {
 				d.HealthNote = "eMMC 已进入寿命预警状态"
 			}
 		}
+		fsSet := []string{}
 		for _, m := range mounts {
 			if strings.Contains(m.Device, name) {
 				if d.Mounts != "" {
 					d.Mounts += " · "
 				}
 				d.Mounts += m.Mount
-				d.FSType = m.FSType
+				dupFS := false
+				for _, f := range fsSet {
+					if f == m.FSType {
+						dupFS = true
+						break
+					}
+				}
+				if !dupFS {
+					fsSet = append(fsSet, m.FSType)
+				}
 			}
+		}
+		if len(fsSet) > 0 {
+			d.FSType = strings.Join(fsSet, " · ")
 		}
 		if d.Temp == 0 {
 			d.Temp = blockTemp(name)

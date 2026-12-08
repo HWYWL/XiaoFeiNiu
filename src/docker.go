@@ -11,6 +11,51 @@ import (
 	"time"
 )
 
+// cnStatus 把 docker 的英文状态（Up 33 hours / Exited (0) 2 days ago）译成中文。
+func cnStatus(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	rep := [][2]string{
+		{"Less than a second", "不到 1 秒"},
+		{"About a minute", "约 1 分钟"},
+		{"About an hour", "约 1 小时"},
+		{" seconds", " 秒"}, {" second", " 秒"},
+		{" minutes", " 分钟"}, {" minute", " 分钟"},
+		{" hours", " 小时"}, {" hour", " 小时"},
+		{" days", " 天"}, {" day", " 天"},
+		{" weeks", " 周"}, {" week", " 周"},
+		{" months", " 个月"}, {" month", " 个月"},
+		{" years", " 年"}, {" year", " 年"},
+		{"About ", "约 "},
+		{" ago", "前"},
+	}
+	for _, r := range rep {
+		s = strings.ReplaceAll(s, r[0], r[1])
+	}
+	if strings.HasPrefix(s, "Up ") {
+		s = "已运行 " + strings.TrimPrefix(s, "Up ")
+	}
+	if strings.HasPrefix(s, "Exited (") {
+		if i := strings.Index(s, ") "); i > 0 {
+			s = "已停止 · " + s[i+2:]
+		} else {
+			s = "已停止"
+		}
+	}
+	if s == "Created" {
+		s = "已创建"
+	}
+	if strings.HasPrefix(s, "Restarting") {
+		s = "重启中"
+	}
+	if strings.HasPrefix(s, "Paused") {
+		s = "已暂停"
+	}
+	return s
+}
+
 type Container struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
@@ -68,13 +113,13 @@ func dockerContainers() []Container {
 			Name:    m["Names"],
 			Image:   m["Image"],
 			State:   m["State"],
-			Status:  m["Status"],
+			Status:  cnStatus(m["Status"]),
 			Ports:   m["Ports"],
 			Created: m["RunningFor"],
 			Project: m["Label"],
 		}
 		if c.State == "running" {
-			c.Uptime = m["Status"]
+			c.Uptime = c.Status
 		}
 		rows = append(rows, c)
 	}

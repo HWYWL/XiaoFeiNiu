@@ -167,6 +167,9 @@ func listeningPorts() []Port {
 		}
 	}
 	var rows []Port
+	// 双栈监听（0.0.0.0:p 与 [::]:p）会被 ss 列成两行，按 proto+port 合并，
+	// 否则端口统计与风险计数都会翻倍；绑定具体 IP 的条目仍然分别保留。
+	dual := map[string]bool{}
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Fields(line)
 		if len(f) < 5 {
@@ -195,6 +198,13 @@ func listeningPorts() []Port {
 					p.Process = strings.Trim(parts[0], "\"")
 				}
 			}
+		}
+		if p.Addr == "0.0.0.0" || p.Addr == "::" || p.Addr == "*" {
+			k := p.Proto + "|" + p.Port
+			if dual[k] {
+				continue
+			}
+			dual[k] = true
 		}
 		rows = append(rows, p)
 	}

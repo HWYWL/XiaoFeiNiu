@@ -334,7 +334,7 @@ table.tb .num { text-align: right; font-variant-numeric: tabular-nums; }
   font-size: 13px; color: var(--text); background: #fff; outline: none; font-family: inherit;
 }
 .inp:focus { border-color: var(--brand); }
-.switch { position: relative; width: 36px; height: 20px; border-radius: 10px; background: #d9dce1; cursor: pointer; transition: background .15s; flex: none; }
+.switch { position: relative; display: inline-block; vertical-align: middle; width: 36px; height: 20px; border-radius: 10px; background: #d9dce1; cursor: pointer; transition: background .15s; flex: none; }
 .switch.on { background: var(--brand); }
 .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .switch.on::after { transform: translateX(16px); }

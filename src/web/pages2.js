@@ -556,7 +556,7 @@ PAGES.screen = async (view) => {
             <div class="screen-f">上行 ${fmtRate(d.net.tx)} · 温度 ${(d.temp || 0).toFixed(1)}℃</div>
             <div class="screen-f">Docker ${(d.docker || {}).running || 0}/${(d.docker || {}).total || 0} 容器运行中</div></div>
         </div>
-        <div class="screen-cell" style="flex:0 0 auto">
+        <div class="screen-cell" style="flex:1 1 auto;min-height:0">
           <div class="screen-k">CPU 趋势（最近 80 秒）</div>
           <div class="screen-line">${hist.map((h) => `<i style="height:${Math.max(2, (h.cpu / maxv) * 100)}%"></i>`).join('')}</div>
         </div>
