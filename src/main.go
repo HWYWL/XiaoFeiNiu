@@ -51,8 +51,8 @@ func main() {
 	mux.Handle("/", spaHandler(http.FileServer(http.FS(static)), static))
 
 	errs := make(chan error, 2)
-	// 飞牛统一网关不改写路径：请求会带着 /app/xiaofeiniu 前缀进来，这里先剥掉
-	prefix := env("APP_PREFIX", "/app/xiaofeiniu")
+	// 飞牛统一网关不改写路径：请求会带着 /app/com-yi-xiaofeiniu 前缀进来，这里先剥掉
+	prefix := env("APP_PREFIX", "/app/com-yi-xiaofeiniu")
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if prefix != "" && strings.HasPrefix(r.URL.Path, prefix) {
 			r.URL.Path = strings.TrimPrefix(r.URL.Path, prefix)

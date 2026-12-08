@@ -41,7 +41,7 @@ start_process() {
     APP_SOCK="${SOCK_PATH}" \
     APP_DATA_DIR="${DATA_DIR}" \
     APP_LISTEN="127.0.0.1:${PORT}" \
-    APP_PREFIX="/app/xiaofeiniu" \
+    APP_PREFIX="/app/com-yi-xiaofeiniu" \
     "${BIN}" >> "${LOG_FILE}" 2>&1 &
     printf "%s" "$!" > "${PID_FILE}"
 

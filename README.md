@@ -77,7 +77,10 @@ ARCH=amd64 bash scripts/build.sh     # x86_64 设备
 ## 安装
 
 飞牛桌面 → 应用中心 → 手动安装 → 选择 `com.yi.xiaofeiniu.fpk`。
-安装后应用入口在桌面/应用列表里，地址为 `/app/xiaofeiniu`（网关），服务同时监听 `127.0.0.1:38090`。
+安装后应用入口在桌面/应用列表里，地址为 `/app/com-yi-xiaofeiniu/`（网关），服务同时监听 `127.0.0.1:38090`。
+
+> 网关前缀必须等于 appname 把点换成横线的结果（`com.yi.xiaofeiniu` → `/app/com-yi-xiaofeiniu`），
+> 否则应用中心会记录 `has socket prefix [...] but it is not valid` 并拒绝注册路由，桌面窗口直接显示 `Not Found`。
 
 卸载不会删除 `/vol1/@appconf` 之外的数据目录（`TRIM_PKGVAR/data`），重装后体检历史与通知还在。
 

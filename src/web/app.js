@@ -172,7 +172,7 @@ function renderNav() {
 }
 
 /* ---------------- API ---------------- */
-// 走飞牛统一网关时页面挂在 /app/xiaofeiniu/ 下，接口要用相对前缀，不能用站点根路径
+// 走飞牛统一网关时页面挂在 /app/com-yi-xiaofeiniu/ 下，接口要用相对前缀，不能用站点根路径
 const API_BASE = location.pathname.replace(/\/index\.html$/, '').replace(/\/+$/, '');
 
 async function api(path, opt) {
