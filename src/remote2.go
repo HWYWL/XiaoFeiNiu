@@ -234,6 +234,7 @@ type ProxyRule struct {
 	Upstream string `json:"upstream"`
 	Proto    string `json:"proto"`
 	Source   string `json:"source"`
+	Snippet  string `json:"snippet"`
 }
 
 /* proxyRules 扫 fnOS 网关的 conf.d：每个 location + 它的 proxy_pass 算一条转发规则 */
@@ -246,14 +247,19 @@ func proxyRules() []ProxyRule {
 			continue
 		}
 		loc := ""
+		block := []string{}
 		for _, line := range strings.Split(string(b), "\n") {
 			l := strings.TrimSpace(line)
 			if strings.HasPrefix(l, "location") {
 				parts := strings.Fields(l)
 				if len(parts) >= 2 {
 					loc = strings.Trim(parts[1], "{ ")
+					block = []string{strings.TrimSpace(line)}
 				}
 				continue
+			}
+			if loc != "" && len(block) < 14 {
+				block = append(block, strings.TrimSpace(line))
 			}
 			if strings.HasPrefix(l, "proxy_pass") && loc != "" {
 				v := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(l, "proxy_pass"), ";"))
@@ -270,8 +276,13 @@ func proxyRules() []ProxyRule {
 				if strings.HasPrefix(v, "https://") {
 					proto = "HTTPS"
 				}
-				out = append(out, ProxyRule{File: filepath.Base(f), Loc: loc, Upstream: v, Proto: proto, Source: "fnOS 内置"})
+				snippet := strings.Join(block, "\n")
+				if len(snippet) > 600 {
+					snippet = snippet[:600] + "…"
+				}
+				out = append(out, ProxyRule{File: filepath.Base(f), Loc: loc, Upstream: v, Proto: proto, Source: "fnOS 内置", Snippet: snippet})
 				loc = ""
+				block = nil
 			}
 		}
 	}
@@ -708,6 +719,7 @@ func remoteOverviewData() map[string]any {
 		"summary":  sum,
 		"certs":    certs,
 		"proxy":    map[string]any{"running": proxyRun, "rules": rules, "engine": "nginx（fnOS 网关）"},
+		"ddns_records": ddnsRecords(certs, ddnsOn, wan.V4),
 		"traffic":  traf,
 		"tools":    tools,
 		"hostname": hostname(),

@@ -318,6 +318,9 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/migrate/import", apiMigrateImport)
 	h("/api/remote", apiRemote)
 	h("/api/remote/overview", apiRemoteOverview)
+	h("/api/remote/tunnels", apiRemoteTunnels)
+	h("/api/remote/cert/export", apiRemoteCertExport)
+	h("/api/remote/ip/refresh", apiRemoteIPRefresh)
 	h("/api/about", apiAbout)
 }
 
