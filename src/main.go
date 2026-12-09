@@ -51,6 +51,7 @@ func main() {
 	startSvcSampler()
 	startHwSampler()
 	startDkSampler()
+	startSpaceCron()
 	// 快捷桌面：飞牛卸载应用时会删掉 entry 里属于本应用的条目、也会清 ui/images，
 	// 启动后先按自己的清单把条目补回来，再把备份图标镜像回去
 	go func() {
@@ -270,7 +271,13 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/cleanup/run", apiCleanRun)
 	h("/api/cleanup/scope", apiCleanScope)
 	h("/api/cleanup/history", apiCleanHistory)
-	h("/api/space", apiSpace)
+	h("/api/space/overview", apiSpOverview)
+	h("/api/space/summary", apiSpSummary)
+	h("/api/space/scan", apiSpScan)
+	h("/api/space/trash", apiSpTrash)
+	h("/api/space/trash/restore", apiSpTrashRestore)
+	h("/api/space/trash/purge", apiSpTrashPurge)
+	h("/api/space/maint", apiSpMaint)
 	h("/api/apps", apiApps)
 	h("/api/appicon", apiAppIcon)
 

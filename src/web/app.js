@@ -172,7 +172,6 @@ const S = {
   unread: 0,
   checkup: null,
   cleanSel: {},
-  spacePath: '/vol1',
   dockerTab: 'containers',
   diskTab: 'disks',
   securitySel: null,

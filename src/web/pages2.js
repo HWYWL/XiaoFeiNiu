@@ -5,53 +5,7 @@
 
 /* 系统清理：见 cleanup2.js（照牛管家清理页复刻） */
 
-/* ---------------- 空间分析 ---------------- */
-PAGES.space = async (view) => {
-  const load = async (path) => {
-    S.spacePath = path || S.spacePath;
-    const d = await api('/api/space?path=' + encodeURIComponent(S.spacePath));
-    S.data.space = d;
-    drawSpace(d);
-  };
-  view.innerHTML = pageHead('空间分析', '谁占地方、能删什么，一层层点下去', '') + '<div id="spBody"><div class="card"><div class="empty">正在统计目录大小…</div></div></div>';
-  await load(S.spacePath);
-};
-
-function drawSpace(d) {
-  const box = $('#spBody');
-  if (!box) return;
-  const parts = d.path.split('/').filter(Boolean);
-  const crumbs = ['<span class="chip plain" data-act="space-go" data-path="/vol1">vol1</span>']
-    .concat(parts.slice(1).map((p, i) => `<span class="chip plain" data-act="space-go" data-path="/${parts.slice(0, i + 2).join('/')}">${esc(p)}</span>`));
-  box.innerHTML = `
-    <div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body">
-      <div class="row wrap" style="gap:6px;margin-bottom:14px">
-        ${d.path !== '/vol1' ? `<button class="btn btn-sm" data-act="space-go" data-path="${esc(d.path.replace(/\/[^/]+$/, '') || '/vol1')}">${ico('right', 12)}上一级</button>` : ''}
-        ${crumbs.join('<span class="muted">/</span>')}
-        <span class="grow"></span>
-        <span class="tiny muted">合计 ${fmtBytes(d.total)} · 用时 ${esc(d.elapsed || '')}</span>
-      </div>
-      ${d.error ? `<div class="chip danger">${esc(d.error)}</div>` : ''}
-      <table class="tb"><thead><tr><th>名称</th><th class="num">大小</th><th>占比</th></tr></thead><tbody>
-        ${(d.entries || []).map((e) => {
-    const p = d.total ? (e.size / d.total) * 100 : 0;
-    return `<tr ${e.is_dir ? `style="cursor:pointer" data-act="space-go" data-path="${esc(e.path)}"` : ''}>
-            <td>${e.is_dir ? ico('folder', 14) : ico('file', 14)} <b style="font-weight:500">${esc(e.name)}</b></td>
-            <td class="num">${fmtBytes(e.size)}</td>
-            <td style="width:45%"><div class="bar ${p > 40 ? 'warn' : ''}"><i style="width:${clamp(p, 0, 100)}%"></i></div></td>
-          </tr>`;
-  }).join('') || '<tr><td colspan="3" class="empty">空目录</td></tr>'}
-      </tbody></table>
-      ${(d.big || []).length ? `<div style="margin-top:18px">
-        <div class="row between" style="margin-bottom:8px"><b style="font-size:13.5px">大文件（超过 200MB）</b><span class="tiny muted">点文件名可复制路径</span></div>
-        ${(d.big || []).map((f) => `<div class="fs-row" style="padding:9px 0">
-          <div class="row between"><span class="ellip" title="${esc(f.path)}">${ico('file', 13)} ${esc(f.name)}</span>
-            <span class="tiny muted nowrap">${fmtBytes(f.size)}</span></div>
-          <div class="fs-foot"><span class="mono">${esc(f.path)}</span></div>
-        </div>`).join('')}
-      </div>` : ''}
-    </div></div>`;
-}
+/* 空间分析：见 space2.js（照牛管家空间分析页复刻：谁占地方 / 能删的 / 回收站 / 增长） */
 
 /* ---------------- 软件设置 ---------------- */
 PAGES.settings = async (view) => {
@@ -250,14 +204,6 @@ document.addEventListener('click', async (e) => {
       toast(name + ' ' + ({ start: '已启动', stop: '已停止', restart: '已重启' }[op] || '操作完成'));
       setTimeout(() => render(), 400);
     } catch (err) { toast('操作失败：' + err.message); t.disabled = false; }
-    return;
-  }
-
-  if (act === 'space-go') {
-    const p = t.dataset.path;
-    if (!p) return;
-    S.spacePath = p;
-    render();
     return;
   }
 
