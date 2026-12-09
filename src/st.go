@@ -862,6 +862,12 @@ func stRunCLI(timeout time.Duration, args ...string) (string, error) {
 		if strings.Contains(line, "[Error]") || strings.Contains(line, "Failed to ") {
 			return s, errString(stCLIMsg(line))
 		}
+		// 已安装时 install-fpk 不打 [Error]，只丢一句
+		// [Info]Application [x] is installed. 然后照常退出 0
+		l := strings.TrimSpace(line)
+		if strings.Contains(l, "Application [") && strings.HasSuffix(l, "is installed.") {
+			return s, errString("应用中心说这个应用已经装过了（要升级请用「更新」）")
+		}
 	}
 	return s, nil
 }
@@ -920,12 +926,32 @@ func stInstall(app StApp, action string) *StJob {
 			return
 		}
 		stJobSet(j, 78, fmt.Sprintf("%s中（%s）", verb, fmtBytes(uint64(fi.Size()))))
+		if action == "upgrade" {
+			// 升级只能走应用中心守护进程：CLI 的 install-fpk 对已装应用只会
+			// 回一句「is installed」然后退出 0，用它升级等于什么都没做
+			if err := stDaemonUpgrade(j, name, pkg); err != nil {
+				if stLoad().AutoDelete {
+					_ = os.Remove(pkg)
+				}
+				stJobFail(j, fmt.Errorf("%s失败：%s", verb, stShortErr(err)))
+				return
+			}
+			if stLoad().AutoDelete {
+				_ = os.Remove(pkg)
+			}
+			stJobDone(j, fmt.Sprintf("已升到 v%s，数据保留", stNone(ver)))
+			return
+		}
 		if _, err := stRunCLI(15*time.Minute, "install-fpk", pkg); err != nil {
 			stJobFail(j, fmt.Errorf("%s失败：%s", verb, stShortErr(err)))
 			return
 		}
 		stJobSet(j, 94, "正在校验安装结果")
 		time.Sleep(1200 * time.Millisecond)
+		if got := stInstalledVersion(name); got == "" {
+			stJobFail(j, errString("应用中心没把这个应用装上，请到「应用中心」看一眼"))
+			return
+		}
 		if out, err := stRunCLI(60*time.Second, "status", name); err != nil {
 			// 有的包 appname 与目录名不同：卸载不了不算安装失败，只在消息里说明
 			_ = out
