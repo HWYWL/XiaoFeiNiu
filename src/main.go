@@ -52,6 +52,7 @@ func main() {
 	startHwSampler()
 	startDkSampler()
 	startSpaceCron()
+	startNotifyCron()
 	// 快捷桌面：飞牛卸载应用时会删掉 entry 里属于本应用的条目、也会清 ui/images，
 	// 启动后先按自己的清单把条目补回来，再把备份图标镜像回去
 	go func() {
@@ -296,6 +297,25 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/notify/clear", apiNotifyClear)
 	h("/api/settings", apiSettings)
 	h("/api/settings/save", apiSettingsSave)
+	// 软件设置（照牛管家四页签：通用 / 通知 / AI 助手 / 网络）
+	h("/api/settings2", apiSettings2)
+	h("/api/notify/channels", apiChList)
+	h("/api/notify/channels/save", apiChSave)
+	h("/api/notify/channels/delete", apiChDelete)
+	h("/api/notify/channels/toggle", apiChToggle)
+	h("/api/notify/channels/test", apiChTest)
+	h("/api/notify/brief", apiNotifyBrief)
+	h("/api/ai", apiAiGet)
+	h("/api/ai/save", apiAiSave)
+	h("/api/ai/test", apiAiTest)
+	h("/api/ai/models", apiAiModels)
+	h("/api/ai/ask", apiAiAsk)
+	h("/api/proxy/test", apiProxyTest)
+	h("/api/screen/state", apiScreenState)
+	h("/api/screen/auth", apiScreenAuth)
+	h("/api/diag/export", apiDiagExport)
+	h("/api/migrate/export", apiMigrateExport)
+	h("/api/migrate/import", apiMigrateImport)
 	h("/api/remote", apiRemote)
 	h("/api/remote/overview", apiRemoteOverview)
 	h("/api/about", apiAbout)

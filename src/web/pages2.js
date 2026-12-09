@@ -7,46 +7,7 @@
 
 /* 空间分析：见 space2.js（照牛管家空间分析页复刻：谁占地方 / 能删的 / 回收站 / 增长） */
 
-/* ---------------- 软件设置 ---------------- */
-PAGES.settings = async (view) => {
-  const d = await api('/api/settings');
-  S.settings = d.settings;
-  const s = d.settings;
-  const locked = ['home', 'settings', 'about'];
-  view.innerHTML = pageHead('软件设置', `当前版本 v${d.version} · 构建 ${d.build}`, '') + `
-    <div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body">
-      <div class="card" style="margin:0">
-        <b style="font-size:14px">刷新与告警</b>
-        <div style="margin-top:10px">
-          <div class="kv"><span class="k">首页刷新间隔</span><span class="v"><input class="inp" id="setRefresh" type="number" min="2" max="60" value="${s.refresh_sec}" style="width:80px"> 秒</span></div>
-          <div class="kv"><span class="k">温度告警阈值</span><span class="v"><input class="inp" id="setTemp" type="number" min="40" max="95" value="${s.temp_warn}" style="width:80px"> ℃</span></div>
-          <div class="kv"><span class="k">存储告警阈值</span><span class="v"><input class="inp" id="setDisk" type="number" min="50" max="99" value="${s.disk_warn}" style="width:80px"> %</span></div>
-          <div class="kv"><span class="k">内存告警阈值</span><span class="v"><input class="inp" id="setMem" type="number" min="50" max="99" value="${s.mem_warn}" style="width:80px"> %</span></div>
-          <div class="kv"><span class="k">启用异常通知</span><span class="v"><span class="switch ${s.notify_on ? 'on' : ''}" data-act="set-toggle" data-key="notify_on"></span></span></div>
-        </div>
-      </div>
-      <div class="card" style="margin-top:12px">
-        <b style="font-size:14px">左侧菜单显示哪些</b>
-        <div class="tiny muted" style="margin-top:4px">首页、软件设置、关于产品固定显示</div>
-        <div class="row wrap" style="gap:8px;margin-top:12px">
-          ${NAV_FLAT.map((n) => `
-            <label class="chip ${locked.includes(n.id) ? 'plain' : (s.nav_hidden || []).includes(n.id) ? '' : 'brand'}" style="height:28px;line-height:26px;cursor:pointer;padding:0 10px">
-              <input type="checkbox" data-act="set-nav" data-id="${n.id}" ${locked.includes(n.id) || !(s.nav_hidden || []).includes(n.id) ? 'checked' : ''} ${locked.includes(n.id) ? 'disabled' : ''} style="margin-right:4px">
-              ${n.name}
-            </label>`).join('')}
-        </div>
-      </div>
-      <div class="card" style="margin-top:12px">
-        <b style="font-size:14px">数据目录</b>
-        <div class="tiny muted mono" style="margin-top:6px">${esc(d.data_dir)}</div>
-        <div class="tiny muted" style="margin-top:4px">设置、体检报告、通知记录都存在这里，卸载应用不会删除（方便重装后保留历史）。</div>
-      </div>
-      <div class="row" style="margin-top:14px;justify-content:flex-end;gap:8px">
-        <button class="btn" data-act="set-reload">放弃修改</button>
-        <button class="btn btn-primary" data-act="set-save">保存设置</button>
-      </div>
-    </div></div>`;
-};
+/* 软件设置：见 settings2.js（照牛管家「软件设置」四页签复刻） */
 
 /* ---------------- 关于 ---------------- */
 PAGES.about = async (view) => {
@@ -98,7 +59,25 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (act === 'reload') { render(); return; }
-  if (act === 'askai') { toast('AI 助手还在路上，先在体检页看结论吧'); return; }
+  if (act === 'askai') {
+    const ai = (S.settings && S.settings.ai) || {};
+    if (!ai.enabled) { toast('AI 助手没启用，去「软件设置 → AI 助手」打开'); return; }
+    let d = null;
+    try { d = await api('/api/overview'); } catch (err) { /* 拿不到就用空上下文 */ }
+    const L = [];
+    if (d) {
+      if (d.host) L.push('主机：' + d.host.hostname + ' · ' + d.host.os + ' · 已运行 ' + d.host.uptime);
+      if (d.cpu) L.push('CPU 占用 ' + Number(d.cpu.percent || 0).toFixed(1) + '%，' + d.cpu.cores + ' 核，负载 ' + ((d.load || [])[0] || '—'));
+      if (d.mem) L.push('内存占用 ' + Number(d.mem.percent || 0).toFixed(1) + '%，' + fmtBytes(d.mem.used) + ' / ' + fmtBytes(d.mem.total));
+      (d.disks || []).filter((x) => x.mount !== '/boot').slice(0, 4).forEach((x) => {
+        L.push('存储 ' + x.mount + ' 已用 ' + Number(x.percent || 0).toFixed(0) + '%（' + fmtBytes(x.used) + ' / ' + fmtBytes(x.total) + '）');
+      });
+      if (d.temp) L.push('CPU 温度 ' + Number(d.temp).toFixed(1) + '℃');
+      if (d.docker) L.push('Docker 容器 ' + ((d.docker || {}).running || 0) + ' / ' + ((d.docker || {}).total || 0) + ' 运行中');
+    }
+    aiAskDialog('chat', '这台 NAS 的实时状态：\n' + (L.length ? L.join('\n') : '（暂时读不到实时数据）'), '问 AI');
+    return;
+  }
 
   if (act === 'checkup-run') {
     const btn = $('#ckRun');
@@ -128,6 +107,10 @@ document.addEventListener('click', async (e) => {
   }
   if (act === 'ck-ai') {
     if (!S.checkup) { toast('先体检一次'); return; }
+    if (S.settings && S.settings.ai && S.settings.ai.enabled) {
+      aiAskDialog('checkup', ckPlainText(S.checkup), 'AI 解读体检报告');
+      return;
+    }
     modal('体检结论解读', ckAiText(S.checkup));
     return;
   }
@@ -207,30 +190,6 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  if (act === 'set-toggle') {
-    t.classList.toggle('on');
-    return;
-  }
-  if (act === 'set-save') {
-    const hidden = Array.from(document.querySelectorAll('[data-act="set-nav"]'))
-      .filter((x) => !x.checked && !x.disabled).map((x) => x.dataset.id);
-    const body = {
-      nav_hidden: hidden,
-      refresh_sec: Number(($('#setRefresh') || {}).value || 5),
-      temp_warn: Number(($('#setTemp') || {}).value || 70),
-      disk_warn: Number(($('#setDisk') || {}).value || 85),
-      mem_warn: Number(($('#setMem') || {}).value || 85),
-      notify_on: !!document.querySelector('[data-act="set-toggle"]').classList.contains('on'),
-    };
-    try {
-      await api('/api/settings/save', { method: 'POST', body: JSON.stringify(body) });
-      S.settings = body;
-      toast('设置已保存');
-      renderNav();
-    } catch (err) { toast('保存失败：' + err.message); }
-    return;
-  }
-  if (act === 'set-reload') { render(); return; }
 });
 
 document.addEventListener('change', async (e) => {
@@ -238,9 +197,18 @@ document.addEventListener('change', async (e) => {
   if (only) { S.ckOnly = only.checked; drawCheckup(S.checkup, S.ckHistory || []); return; }
 });
 
+/* 体检结果转纯文本：给 AI 看的版本，只保留评分与问题项 */
+function ckPlainText(rep) {
+  const out = ['体检评分：' + rep.score + ' 分（' + rep.level_text + '），共检查 ' + rep.checks + ' 项。'];
+  (rep.groups || []).forEach((g) => {
+    out.push('【' + g.name + '】' + g.score + ' 分');
+    (g.issues || []).forEach((i) => out.push('- [' + (i.level || 'info') + '] ' + i.name + '：' + i.desc));
+  });
+  return out.join('\n');
+}
+
 // 体检结论的本地解读：不联网、不外传，按评分和问题项拼一段人话
-function ckAiText(rep) {
-  const out = [];
+function ckAiText(rep) {  const out = [];
   out.push('本次体检 ' + rep.score + ' 分，结论是「' + rep.level_text + '」。共检查 ' + rep.checks +
     ' 项，其中 ' + rep.warns + ' 项需要关注、' + rep.infos + ' 项提示。');
   const weak = (rep.groups || []).filter((g) => g.status !== 'pass').sort((a, b) => a.score - b.score);
@@ -305,6 +273,32 @@ else window.addEventListener('load', boot);
 
 /* ---------------- 监控大屏 ---------------- */
 PAGES.screen = async (view) => {
+  // 大屏密码：设置页里填了密码就先验一次（通过后 30 天免输，服务端 cookie）
+  const st = await api('/api/screen/state').catch(() => ({ need_pass: false }));
+  if (st.need_pass) {
+    document.body.classList.remove('on-screen');
+    view.innerHTML = `<div class="screen-lock">
+      <div class="screen-lock-box">
+        <div class="screen-lock-t">${ico('monitor', 22)}监控大屏</div>
+        <div class="screen-lock-s">这个页面设了访问密码</div>
+        <input class="inp" id="scrPass" type="password" placeholder="输入访问密码" autocomplete="current-password">
+        <button class="btn btn-primary" id="scrGo" style="width:100%;margin-top:10px">进入</button>
+        <div class="screen-lock-e" id="scrErr"></div>
+      </div></div>`;
+    const go = async () => {
+      const pass = ($('#scrPass') || {}).value || '';
+      try {
+        await api('/api/screen/auth', { method: 'POST', body: JSON.stringify({ pass }) });
+        render();
+      } catch (e) {
+        const el = $('#scrErr');
+        if (el) el.textContent = e.message;
+      }
+    };
+    $('#scrGo').onclick = go;
+    $('#scrPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    return;
+  }
   const draw = (d) => {
     const mem = d.mem, cpu = d.cpu;
     const disks = (d.disks || []).filter((x) => x.mount !== '/boot');

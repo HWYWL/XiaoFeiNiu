@@ -390,10 +390,18 @@ function renderHome(view, d) {
     ['s-img', '镜像', fmtBytes(dk.img_bytes || 0)],
   ];
 
+  // 顶栏按键跟着设置走：大屏可关、AI 没启用就不显示
+  const stSet = S.settings || {};
+  const scOn = stSet.screen_enabled !== false;
+  const aiOn = !!(stSet.ai && stSet.ai.enabled);
+  const scAttr = (stSet.screen_open === 'embed') ? '' : 'target="_blank" rel="noopener"';
+  const topActs = [
+    scOn ? `<a class="sf-btn" href="#/screen" ${scAttr}>${ico('gauge', 14)}监控大屏</a>` : '',
+    aiOn ? `<button class="sf-btn" data-act="askai">${ico('spark', 14)}问 AI</button>` : '',
+  ].join(' ');
+
   view.innerHTML = `
-  ${barHeader({ name: h.hostname, sub: `${h.os} · 内核 ${h.kernel} · 已运行 ${h.uptime}` },
-    `<a class="sf-btn" href="#/screen" target="_blank" rel="noopener">${ico('gauge', 14)}监控大屏</a>
-     <button class="sf-btn" data-act="askai">${ico('spark', 14)}问 AI</button>`)}
+  ${barHeader({ name: h.hostname, sub: `${h.os} · 内核 ${h.kernel} · 已运行 ${h.uptime}` }, topActs)}
 
   <div class="panel" style="border-radius:0 0 8px 8px;border-top:none">
     <div class="hx-hero">

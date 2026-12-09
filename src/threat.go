@@ -1080,7 +1080,22 @@ func apiSecScanRun(w http.ResponseWriter, r *http.Request) {
 	}
 	start := time.Now()
 	found, files, dirs := runScan(spaces, 30000)
+	// 设置里勾了「命中后自动隔离」：扫描完直接移进隔离区，不用一条条点
+	autoQ := getSettings().AutoQuarantine
 	secMu.Lock()
+	if autoQ && len(found) > 0 {
+		kept := make([]QFile, 0, len(found))
+		for _, f := range found {
+			if safe, err := moveInto(f.Path); err == nil {
+				f.Safe = safe
+				f.Time = time.Now().Unix()
+				secState.Quarantine = append([]QFile{f}, secState.Quarantine...)
+				continue
+			}
+			kept = append(kept, f)
+		}
+		found = kept
+	}
 	secState.Findings = found
 	secState.LastScan = time.Now().Unix()
 	secState.ScanFiles = files

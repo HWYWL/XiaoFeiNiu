@@ -21,34 +21,126 @@ type Settings struct {
 	TempWarn     float64  `json:"temp_warn"`
 	DiskWarn     float64  `json:"disk_warn"`
 	MemWarn      float64  `json:"mem_warn"`
-	BigscreenPass string  `json:"bigscreen_pass"`
 	Compact      bool     `json:"compact"`
 	ShowAiButton bool     `json:"show_ai_button"`
+
+	// 监控大屏
+	ScreenEnabled bool   `json:"screen_enabled"`
+	ScreenOpen    string `json:"screen_open"` // embed / window
+	ScreenPass    string `json:"screen_pass"`
+
+	// 数据与维护
+	EventKeep      int  `json:"event_keep_count"`
+	AutoQuarantine bool `json:"auto_quarantine"`
+
+	// 通知策略（渠道单独存 notify_channels.json）
+	Policy NotifyPolicy `json:"notify_policy"`
+	// AI 助手（Key 单独存 ai_key，不进这里）
+	Ai AiSettings `json:"ai"`
+	// 联网代理
+	Proxy ProxySettings `json:"proxy"`
+
+	// 旧字段：1.4.1 之前叫 bigscreen_pass，读的时候迁移到 ScreenPass
+	BigscreenPass string `json:"bigscreen_pass,omitempty"`
+}
+
+func defaultSettings() Settings {
+	return Settings{
+		RefreshSec:    5,
+		NotifyOn:      true,
+		TempWarn:      70,
+		DiskWarn:      85,
+		MemWarn:       85,
+		ShowAiButton:  true,
+		ScreenEnabled: true,
+		ScreenOpen:    "window",
+		EventKeep:     200,
+		Policy: NotifyPolicy{
+			RealtimeOn:     true,
+			MinLevel:       "warn",
+			QuietStart:     "23:00",
+			QuietEnd:       "07:00",
+			RatePerHour:    20,
+			DailyHour:      9,
+			DailySkipEmpty: true,
+			DailyOn:        true,
+		},
+		Ai: AiSettings{
+			Preset:     "deepseek",
+			BaseURL:    "https://api.deepseek.com/v1",
+			Model:      "deepseek-chat",
+			Mask:       true,
+			DailyLimit: 50,
+		},
+	}
+}
+
+// normalizeSettings 兜底非法值，老配置读进来后补齐新字段
+func normalizeSettings(s *Settings) {
+	if s.RefreshSec < 2 {
+		s.RefreshSec = 5
+	}
+	if s.ScreenOpen != "embed" && s.ScreenOpen != "window" {
+		s.ScreenOpen = "window"
+	}
+	if s.EventKeep < 50 {
+		s.EventKeep = 200
+	}
+	if s.EventKeep > 5000 {
+		s.EventKeep = 5000
+	}
+	p := &s.Policy
+	if p.MinLevel != "info" && p.MinLevel != "warn" && p.MinLevel != "danger" {
+		p.MinLevel = "warn"
+	}
+	if p.QuietStart == "" {
+		p.QuietStart = "23:00"
+	}
+	if p.QuietEnd == "" {
+		p.QuietEnd = "07:00"
+	}
+	if p.RatePerHour <= 0 {
+		p.RatePerHour = 20
+	}
+	if p.DailyHour < 0 || p.DailyHour > 23 {
+		p.DailyHour = 9
+	}
+	if s.Ai.Preset == "" {
+		s.Ai.Preset = "deepseek"
+	}
+	if s.Ai.BaseURL == "" {
+		s.Ai.BaseURL = "https://api.deepseek.com/v1"
+	}
+	if s.Ai.Model == "" {
+		s.Ai.Model = "deepseek-chat"
+	}
+	if s.Ai.DailyLimit <= 0 {
+		s.Ai.DailyLimit = 50
+	}
+	// 旧字段迁移
+	if s.ScreenPass == "" && s.BigscreenPass != "" {
+		s.ScreenPass = s.BigscreenPass
+	}
+	s.BigscreenPass = ""
+	if s.NavHidden == nil {
+		s.NavHidden = []string{}
+	}
 }
 
 var (
 	settingsMu sync.RWMutex
-	settings   = Settings{
-		RefreshSec:   5,
-		NotifyOn:     true,
-		TempWarn:     70,
-		DiskWarn:     85,
-		MemWarn:      85,
-		ShowAiButton: true,
-	}
+	settings   = defaultSettings()
 )
 
 func loadSettings() {
 	b, err := os.ReadFile(dataPath("settings.json"))
-	if err != nil {
-		return
-	}
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
-	_ = json.Unmarshal(b, &settings)
-	if settings.RefreshSec < 2 {
-		settings.RefreshSec = 5
+	settings = defaultSettings()
+	if err == nil {
+		_ = json.Unmarshal(b, &settings)
 	}
+	normalizeSettings(&settings)
 }
 
 func getSettings() Settings {
@@ -72,16 +164,14 @@ func apiSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func apiSettingsSave(w http.ResponseWriter, r *http.Request) {
-	var s Settings
-	if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
+	var patch map[string]json.RawMessage
+	if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
 		fail(w, err)
 		return
 	}
 	settingsMu.Lock()
-	settings = s
-	if settings.RefreshSec < 2 {
-		settings.RefreshSec = 5
-	}
+	applySettingsPatch(&settings, patch)
+	normalizeSettings(&settings)
 	settingsMu.Unlock()
 	saveSettings()
 	ok(w, getSettings())
@@ -155,8 +245,8 @@ func saveNotify() {
 
 func addNotify(level, title, body, page, key string) {
 	notifyMu.Lock()
-	defer notifyMu.Unlock()
 	now := time.Now().Unix()
+	merged := false
 	for i := range notifyEvents {
 		if notifyEvents[i].Key == key && now-notifyEvents[i].Time < 6*3600 {
 			// 同类事件又发生了一次：合并成一条，次数 +1、时间刷新，并重新变成「未处理」等人看
@@ -166,18 +256,30 @@ func addNotify(level, title, body, page, key string) {
 			notifyEvents[i].Level = level
 			notifyEvents[i].Read = false
 			notifyEvents[i].Processed = false
-			saveNotify()
-			return
+			merged = true
+			break
 		}
 	}
-	notifyEvents = append([]NotifyEvent{{
-		ID: randID(), Level: level, Title: title, Body: body, Page: page, Time: now, Key: key,
-		Count: 1, Category: notifyCategory(key),
-	}}, notifyEvents...)
-	if len(notifyEvents) > 200 {
-		notifyEvents = notifyEvents[:200]
+	if !merged {
+		notifyEvents = append([]NotifyEvent{{
+			ID: randID(), Level: level, Title: title, Body: body, Page: page, Time: now, Key: key,
+			Count: 1, Category: notifyCategory(key),
+		}}, notifyEvents...)
+	}
+	// 事件保留条数：设置页可调（默认 200，最长 5000）
+	keep := getSettings().EventKeep
+	if keep < 50 {
+		keep = 200
+	}
+	if len(notifyEvents) > keep {
+		notifyEvents = notifyEvents[:keep]
 	}
 	saveNotify()
+	notifyMu.Unlock()
+	// 新事件才推外部渠道；合并的重复事件不再推，避免刷屏
+	if !merged {
+		notifyDispatch(level, title, body, key)
+	}
 }
 
 func randID() string {
@@ -230,6 +332,14 @@ func apiNotify(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	st := getSettings()
+	chs := []map[string]any{{"name": "应用内通知中心", "on": true, "note": "只记录在本机，不推送到外部"}}
+	for _, c := range chLoad() {
+		note := chTypeName(c.Type)
+		if !c.Enabled {
+			note += " · 已停用"
+		}
+		chs = append(chs, map[string]any{"name": c.Name, "on": c.Enabled, "note": note})
+	}
 	ok(w, map[string]any{
 		"events":     list,
 		"unread":     counts["unread"],
@@ -237,18 +347,20 @@ func apiNotify(w http.ResponseWriter, r *http.Request) {
 		"categories": notifyCategories,
 		"seen_categories": len(seen),
 		"policy": map[string]any{
-			"realtime_on": st.NotifyOn,
-			"temp_warn":   st.TempWarn,
-			"disk_warn":   st.DiskWarn,
-			"mem_warn":    st.MemWarn,
-			"quiet_on":    false,
-			"quiet_start": "23:00",
-			"quiet_end":   "07:00",
-			"quiet_break": false,
+			"realtime_on":   st.Policy.RealtimeOn,
+			"temp_warn":     st.TempWarn,
+			"disk_warn":     st.DiskWarn,
+			"mem_warn":      st.MemWarn,
+			"quiet_on":      st.Policy.QuietOn,
+			"quiet_start":   st.Policy.QuietStart,
+			"quiet_end":     st.Policy.QuietEnd,
+			"quiet_break":   false,
+			"min_level":     st.Policy.MinLevel,
+			"rate_per_hour": st.Policy.RatePerHour,
+			"daily_hour":    st.Policy.DailyHour,
+			"daily_on":      st.Policy.DailyOn,
 		},
-		"channels": []map[string]any{
-			{"name": "应用内通知中心", "on": true, "note": "只记录在本机，不推送到外部"},
-		},
+		"channels": chs,
 	})
 }
 
