@@ -187,12 +187,12 @@ function hwRingSvg(pct, color, text, unit, title) {
   const C = 2 * Math.PI * 34;
   const p = Math.max(0, Math.min(100, pct || 0));
   return `<div class="hw-mr" title="${esc(title || '')}">
-    <svg viewBox="0 0 80 80" width="48" height="48">
+    <svg viewBox="0 0 80 80" width="66" height="66">
       <circle cx="40" cy="40" r="34" fill="none" stroke="#eef0f4" stroke-width="7"/>
       <circle cx="40" cy="40" r="34" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round"
         stroke-dasharray="${(C * p / 100).toFixed(1)} ${(C - C * p / 100).toFixed(1)}" transform="rotate(-90 40 40)"/>
-      <text x="40" y="41" text-anchor="middle" dominant-baseline="middle" font-size="15" font-weight="600" fill="#1d2129">${text}</text>
-      <text x="40" y="52" text-anchor="middle" font-size="8" fill="#86909c">${unit}</text>
+      <text x="40" y="38.5" text-anchor="middle" dominant-baseline="middle" font-size="19" font-weight="600" fill="#1d2129">${text}</text>
+      <text x="40" y="54" text-anchor="middle" font-size="9.5" fill="#86909c">${unit}</text>
     </svg>
   </div>`;
 }
@@ -226,13 +226,13 @@ function hwCpuCard(d) {
       <div class="hw-cpu-info">
         <div class="hw-sec-title">${hwIcon('cpu', 15)}CPU</div>
         <div class="hw-sec-sub"><span id="hwCpuModel">${esc(c.model || '未知型号')}</span> · ${cores} 核 ${threads} 线程 · <span id="hwCpuGhz">${ghz}</span> GHz</div>
+        <div class="hw-kv">
+          <span class="hw-kv-i">负载 <b>${(c.load || []).map((v) => hwRound(v).toFixed(2)).join(' / ') || '—'}</b></span>
+          <span class="hw-kv-i">缓存 <b>${esc(c.cache || '—')}</b></span>
+          <span class="hw-kv-i">上限频率 <b>${c.freq_max ? Math.round(c.freq_max) + ' MHz' : '—'}</b></span>
+        </div>
       </div>
       <div class="hw-mrings" id="hwRings">${hwRingsHtml(usage, temp)}</div>
-    </div>
-    <div class="hw-kv">
-      <span class="hw-kv-i">负载 <b>${(c.load || []).map((v) => hwRound(v).toFixed(2)).join(' / ') || '—'}</b></span>
-      <span class="hw-kv-i">缓存 <b>${esc(c.cache || '—')}</b></span>
-      <span class="hw-kv-i">上限频率 <b>${c.freq_max ? Math.round(c.freq_max) + ' MHz' : '—'}</b></span>
     </div>
   </div>`;
 }
