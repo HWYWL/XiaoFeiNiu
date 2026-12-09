@@ -3,49 +3,7 @@
 
 /* 应用商店：见 store.js（多软件源，应用市场 + 已安装） */
 
-/* ---------------- 系统清理 ---------------- */
-PAGES.cleanup = async (view) => {
-  const scan = async () => {
-    const d = await api('/api/cleanup/scan');
-    S.data.clean = d;
-    drawCleanup(d);
-  };
-  view.innerHTML = pageHead('系统清理', '缓存、日志、临时文件与 Docker 垃圾', '') + '<div id="clBody"><div class="card"><div class="empty">正在扫描…</div></div></div>';
-  await scan();
-};
-
-function drawCleanup(d) {
-  const box = $('#clBody');
-  if (!box) return;
-  const items = d.items || [];
-  const sel = Object.keys(S.cleanSel).filter((k) => S.cleanSel[k]);
-  const selSize = items.filter((i) => S.cleanSel[i.id]).reduce((a, b) => a + b.size, 0);
-  box.innerHTML = `
-    <div class="stat-grid sec">
-      ${statCard('可清理', fmtBytes(d.total), '', items.filter((i) => i.safe).length + ' 项安全可删', 'trash')}
-      ${statCard('已选', fmtBytes(selSize), '', sel.length + ' 项', 'check')}
-      ${statCard('扫描时间', new Date(d.time * 1000).toLocaleTimeString('zh-CN'), '', '扫描耗时不到 2 秒', 'clock')}
-    </div>
-    <div class="card sec">
-      <div class="row between" style="margin-bottom:12px">
-        <b style="font-size:14px">清理项</b>
-        <div class="row">
-          <button class="btn btn-sm" data-act="clean-scan">${ico('refresh', 13)}重新扫描</button>
-          <button class="btn btn-sm btn-primary" data-act="clean-run" ${sel.length ? '' : 'disabled'}>清理选中 ${sel.length ? '(' + fmtBytes(selSize) + ')' : ''}</button>
-        </div>
-      </div>
-      ${items.length ? items.map((i) => `
-        <div class="ck-item" style="margin-bottom:8px">
-          <input type="checkbox" data-act="clean-sel" data-id="${esc(i.id)}" ${S.cleanSel[i.id] ? 'checked' : ''} style="margin-top:4px">
-          <div class="grow">
-            <div class="row between"><span class="ck-name">${esc(i.name)} <span class="chip ${i.safe ? 'ok' : 'warn'}">${i.safe ? '安全' : '谨慎'}</span></span>
-              <span class="chip plain">${fmtBytes(i.size)}${i.count > 1 ? ' · ' + i.count + ' 个' : ''}</span></div>
-            <div class="ck-desc">${esc(i.desc)} · <span class="muted">${esc(i.hint)}</span></div>
-          </div>
-        </div>`).join('') : '<div class="empty">很干净，没有可以清理的东西</div>'}
-      ${sel.length ? `<div class="row" style="margin-top:6px"><span class="tiny muted">已选择 ${sel.length} 项，预计释放 ${fmtBytes(selSize)}</span></div>` : ''}
-    </div>`;
-}
+/* 系统清理：见 cleanup2.js（照牛管家清理页复刻） */
 
 /* ---------------- 空间分析 ---------------- */
 PAGES.space = async (view) => {
@@ -295,21 +253,6 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  if (act === 'clean-scan') { render(); return; }
-  if (act === 'clean-run') {
-    const ids = Object.keys(S.cleanSel).filter((k) => S.cleanSel[k]);
-    if (!ids.length) return;
-    if (!confirm('将清理 ' + ids.length + ' 项内容，确定继续？')) return;
-    try {
-      const r = await api('/api/cleanup/run?ids=' + encodeURIComponent(ids.join(',')), { method: 'POST' });
-      S.cleanSel = {};
-      toast('清理完成，释放 ' + fmtBytes(r.freed));
-      modal('清理结果', `<div class="pre">${esc((r.logs || []).join('\n'))}</div>`);
-      render();
-    } catch (err) { toast('清理失败：' + err.message); }
-    return;
-  }
-
   if (act === 'space-go') {
     const p = t.dataset.path;
     if (!p) return;
@@ -347,8 +290,6 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', async (e) => {
   const only = e.target.closest('[data-act="ck-only"]');
   if (only) { S.ckOnly = only.checked; drawCheckup(S.checkup, S.ckHistory || []); return; }
-  const t = e.target.closest('[data-act="clean-sel"]');
-  if (t) { S.cleanSel[t.dataset.id] = t.checked; drawCleanup(S.data.clean); }
 });
 
 // 体检结论的本地解读：不联网、不外传，按评分和问题项拼一段人话
