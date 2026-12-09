@@ -377,7 +377,7 @@ document.addEventListener('click', async (e) => {
   }
   if (act === 'svc-mask' || act === 'svc-close') {
     // 点遮罩或「关闭」按钮才关；点弹层内部不关
-    if (act === 'svc-mask' && el.closest('.modal')) return;
+    if (act === 'svc-mask' && e.target.closest('.modal')) return;
     st.detail = null;
     svcModalPaint();
     return;

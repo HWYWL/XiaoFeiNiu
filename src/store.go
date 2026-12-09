@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -98,7 +99,30 @@ type NotifyEvent struct {
 	Read      bool   `json:"read"`
 	Processed bool   `json:"processed"`
 	Key       string `json:"key"`
+	Count     int    `json:"count"`    // 同类事件合并次数（重复发生时累加，列表显示 ×N）
+	Category  string `json:"category"` // 分类：温度 / 存储 / 内存 / 容器 / 安全防护 / 系统清理 / 其他
 }
+
+// 通知分类：按事件的 key 前缀归档，用于「可通知分类」与按类清理
+func notifyCategory(key string) string {
+	switch {
+	case key == "temp":
+		return "温度"
+	case strings.HasPrefix(key, "disk:"):
+		return "存储空间"
+	case key == "mem":
+		return "内存"
+	case strings.HasPrefix(key, "ctr:"):
+		return "容器"
+	case strings.HasPrefix(key, "scan:") || strings.HasPrefix(key, "rt:") || key == "rt-on":
+		return "安全防护"
+	case key == "clean":
+		return "系统清理"
+	}
+	return "其他"
+}
+
+var notifyCategories = []string{"温度", "存储空间", "内存", "容器", "安全防护", "系统清理", "其他"}
 
 var (
 	notifyMu     sync.Mutex
@@ -113,6 +137,15 @@ func loadNotify() {
 	notifyMu.Lock()
 	defer notifyMu.Unlock()
 	_ = json.Unmarshal(b, &notifyEvents)
+	// 老数据没有 count / category：补成 1 次与按 key 推导的分类，列表才不会出现「×0」和空分类
+	for i := range notifyEvents {
+		if notifyEvents[i].Count < 1 {
+			notifyEvents[i].Count = 1
+		}
+		if notifyEvents[i].Category == "" {
+			notifyEvents[i].Category = notifyCategory(notifyEvents[i].Key)
+		}
+	}
 }
 
 func saveNotify() {
@@ -124,13 +157,22 @@ func addNotify(level, title, body, page, key string) {
 	notifyMu.Lock()
 	defer notifyMu.Unlock()
 	now := time.Now().Unix()
-	for _, e := range notifyEvents {
-		if e.Key == key && now-e.Time < 6*3600 {
+	for i := range notifyEvents {
+		if notifyEvents[i].Key == key && now-notifyEvents[i].Time < 6*3600 {
+			// 同类事件又发生了一次：合并成一条，次数 +1、时间刷新，并重新变成「未处理」等人看
+			notifyEvents[i].Count++
+			notifyEvents[i].Time = now
+			notifyEvents[i].Body = body
+			notifyEvents[i].Level = level
+			notifyEvents[i].Read = false
+			notifyEvents[i].Processed = false
+			saveNotify()
 			return
 		}
 	}
 	notifyEvents = append([]NotifyEvent{{
 		ID: randID(), Level: level, Title: title, Body: body, Page: page, Time: now, Key: key,
+		Count: 1, Category: notifyCategory(key),
 	}}, notifyEvents...)
 	if len(notifyEvents) > 200 {
 		notifyEvents = notifyEvents[:200]
@@ -161,8 +203,116 @@ func apiNotify(w http.ResponseWriter, r *http.Request) {
 	list := make([]NotifyEvent, len(notifyEvents))
 	copy(list, notifyEvents)
 	notifyMu.Unlock()
-	sort.Slice(list, func(i, j int) bool { return list[i].Time > list[j].Time })
-	ok(w, map[string]any{"events": list, "unread": unreadCount()})
+	sort.SliceStable(list, func(i, j int) bool { return list[i].Time > list[j].Time })
+
+	counts := map[string]int{"all": len(list), "unread": 0, "danger": 0, "warning": 0, "info": 0, "processed": 0, "todo": 0}
+	seen := map[string]bool{}
+	for _, e := range list {
+		if !e.Read {
+			counts["unread"]++
+		}
+		if e.Processed {
+			counts["processed"]++
+		}
+		switch e.Level {
+		case "danger":
+			counts["danger"]++
+		case "warn":
+			counts["warning"]++
+		default:
+			counts["info"]++
+		}
+		if !e.Processed && (e.Level == "danger" || e.Level == "warn") {
+			counts["todo"]++
+		}
+		if e.Category != "" {
+			seen[e.Category] = true
+		}
+	}
+	st := getSettings()
+	ok(w, map[string]any{
+		"events":     list,
+		"unread":     counts["unread"],
+		"counts":     counts,
+		"categories": notifyCategories,
+		"seen_categories": len(seen),
+		"policy": map[string]any{
+			"realtime_on": st.NotifyOn,
+			"temp_warn":   st.TempWarn,
+			"disk_warn":   st.DiskWarn,
+			"mem_warn":    st.MemWarn,
+			"quiet_on":    false,
+			"quiet_start": "23:00",
+			"quiet_end":   "07:00",
+			"quiet_break": false,
+		},
+		"channels": []map[string]any{
+			{"name": "应用内通知中心", "on": true, "note": "只记录在本机，不推送到外部"},
+		},
+	})
+}
+
+// 标记已处理：?id=xxx 处理单条，?all=1 处理所有未处理的严重 / 警告
+func apiNotifyProcess(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	notifyMu.Lock()
+	if q.Get("all") == "1" {
+		for i := range notifyEvents {
+			if !notifyEvents[i].Processed && (notifyEvents[i].Level == "danger" || notifyEvents[i].Level == "warn") {
+				notifyEvents[i].Processed = true
+				notifyEvents[i].Read = true
+			}
+		}
+	} else {
+		id := q.Get("id")
+		for i := range notifyEvents {
+			if notifyEvents[i].ID == id {
+				notifyEvents[i].Processed = true
+				notifyEvents[i].Read = true
+			}
+		}
+	}
+	saveNotify()
+	notifyMu.Unlock()
+	ok(w, map[string]any{"unread": unreadCount()})
+}
+
+// 清理通知记录：?all=1 清空；否则按 lv=damage,warn,ok（级别）+ read/unread 组合删
+func apiNotifyClear(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if q.Get("all") == "1" {
+		notifyMu.Lock()
+		notifyEvents = nil
+		saveNotify()
+		notifyMu.Unlock()
+		ok(w, map[string]any{"removed": 0})
+		return
+	}
+	lv := map[string]bool{}
+	for _, x := range strings.Split(q.Get("lv"), ",") {
+		if x = strings.TrimSpace(x); x != "" {
+			lv[x] = true
+		}
+	}
+	onlyRead := q.Get("read") == "1"
+	onlyUnread := q.Get("unread") == "1"
+
+	notifyMu.Lock()
+	keep := make([]NotifyEvent, 0, len(notifyEvents))
+	removed := 0
+	for _, e := range notifyEvents {
+		// 勾选了什么就清什么，多个条件是并集（勾「严重」+「未读」= 清所有严重 + 所有未读）
+		hit := lv[e.Level] || (onlyRead && e.Read) || (onlyUnread && !e.Read)
+		if hit {
+			removed++
+			continue
+		}
+		keep = append(keep, e)
+	}
+	notifyEvents = keep
+	saveNotify()
+	notifyMu.Unlock()
+	ok(w, map[string]any{"removed": removed, "unread": unreadCount()})
 }
 
 func apiNotifyRead(w http.ResponseWriter, r *http.Request) {

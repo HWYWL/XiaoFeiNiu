@@ -197,6 +197,8 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/appicon", apiAppIcon)
 	h("/api/notify", apiNotify)
 	h("/api/notify/read", apiNotifyRead)
+	h("/api/notify/process", apiNotifyProcess)
+	h("/api/notify/clear", apiNotifyClear)
 	h("/api/settings", apiSettings)
 	h("/api/settings/save", apiSettingsSave)
 	h("/api/remote", apiRemote)

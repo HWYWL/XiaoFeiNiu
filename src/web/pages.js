@@ -322,35 +322,6 @@ function drawDiag(r) {
     <div class="pre">${esc((r.lines || []).join('\n') || r.error || '无输出')}</div>`;
 }
 
-/* ---------------- 通知中心 ---------------- */
-PAGES.notify = async (view) => {
-  const d = await api('/api/notify');
-  S.unread = d.unread;
-  renderNav();
-  const list = (d.events || []).filter((e) => S.notifyFilter === 'all' || (S.notifyFilter === 'unread' ? !e.read : e.level !== 'ok'));
-  view.innerHTML = pageHead('通知中心', `${d.unread} 条未读 · 共 ${(d.events || []).length} 条记录`,
-    `<button class="sf-btn" data-act="notify-read-all">${ico('check', 14)}全部标为已读</button>`) + `
-    <div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body">
-      <div class="tabs">
-        ${[['all', '全部'], ['unread', '未读'], ['alert', '只看异常']].map(([k, n]) =>
-    `<div class="tab ${S.notifyFilter === k ? 'active' : ''}" data-act="notify-filter" data-f="${k}">${n}</div>`).join('')}
-      </div>
-      ${list.length ? list.map((e) => `
-        <div class="ev-row" style="padding:12px 0">
-          <span class="ev-ico ${e.level}">${ico(e.level === 'danger' ? 'alert' : e.level === 'warn' ? 'alert' : 'check', 12)}</span>
-          <div class="grow">
-            <div class="row between"><span class="ev-t" style="font-weight:500">${esc(e.title)} ${e.read ? '' : '<span class="chip brand" style="height:16px;line-height:16px">未读</span>'}</span>
-              <span class="tiny muted">${timeAgo(e.time)}</span></div>
-            <div class="ev-b" style="margin-top:3px">${esc(e.body)}</div>
-            <div class="row" style="margin-top:6px;gap:8px">
-              ${e.page ? `<button class="btn btn-sm" data-act="nav" data-page="${esc(e.page)}">去查看</button>` : ''}
-              ${!e.read ? `<button class="btn btn-sm" data-act="notify-read" data-id="${esc(e.id)}">标为已读</button>` : ''}
-            </div>
-          </div>
-        </div>`).join('') : '<div class="empty">这个分类下还没有记录</div>'}
-    </div></div>`;
-};
-
 /* ---------------- 硬盘存储 ---------------- */
 PAGES.disk = async (view) => {
   const d = await api('/api/disk');

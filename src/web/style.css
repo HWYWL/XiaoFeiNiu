@@ -2753,3 +2753,143 @@ table.tb .num { text-align: right; font-variant-numeric: tabular-nums; }
   .pr-table th:nth-child(8), .pr-table td:nth-child(8) { display: none; }
   .auto-desc { max-width: 180px; }
 }
+
+/* ================= 通知中心 ================= */
+.nfc-bar .sf-ico {
+  width: 26px; height: 26px; border-radius: 7px; flex: none;
+  background: var(--brand-weak); color: var(--brand);
+  display: grid; place-items: center;
+}
+.sf-btn.icon { width: 30px; height: 30px; padding: 0; justify-content: center; }
+.sf-act {
+  border: none; background: transparent; color: var(--text-2);
+  font-size: 12.5px; font-family: inherit; line-height: 1;
+  padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+}
+.sf-act:hover { background: var(--surface); color: var(--brand); }
+.sf-act.is-on { background: var(--brand-weak); color: var(--brand); }
+.sf-act:disabled { opacity: .5; cursor: not-allowed; }
+
+.nfc-card { padding: 14px 16px; }
+.nfc-card + .nfc-card { margin-top: 12px; }
+
+/* 五格概况 */
+.nfc-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.nfc-tile {
+  border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px;
+  background: #fff; cursor: pointer; transition: border-color .12s, background .12s;
+  min-width: 0;
+}
+.nfc-tile:hover { border-color: #bcd0ff; }
+.nfc-tile.on { border-color: #9db9ff; background: #f7faff; box-shadow: 0 0 0 2px rgba(22,93,255,.06); }
+.nfc-th {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 12px; color: var(--text-3); white-space: nowrap;
+}
+.nfc-ti { display: inline-flex; color: var(--text-3); }
+.nfc-th .bad {
+  margin-left: auto; font-style: normal; font-size: 10px; line-height: 15px;
+  padding: 0 5px; border-radius: 4px; background: var(--danger-weak); color: var(--danger);
+}
+.nfc-tv {
+  margin-top: 5px; font-size: 23px; font-weight: 600; color: var(--text);
+  font-variant-numeric: tabular-nums; line-height: 1.15;
+}
+.nfc-tv small { font-size: 11px; font-weight: 400; color: var(--text-3); margin-left: 3px; }
+.nfc-tb { height: 3px; border-radius: 2px; background: #f0f1f3; margin-top: 7px; overflow: hidden; }
+.nfc-tb i { display: block; height: 100%; border-radius: 2px; background: var(--brand); }
+.nfc-tb i.bad { background: var(--danger); }
+.nfc-tb i.warn { background: var(--warn); }
+.nfc-tb i.info { background: #94bfff; }
+.nfc-tf { margin-top: 6px; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 区块头 */
+.nfc-sech { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.nfc-sect { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+.nfc-sect svg { color: var(--text-2); }
+.nfc-secs { font-size: 11.5px; color: var(--text-3); }
+.nfc-sech .sp { flex: 1; }
+
+/* 通知行 */
+.nfc-list { margin-top: 2px; }
+.nfc-row {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 11px 4px; border-bottom: 1px solid #f4f5f7;
+}
+.nfc-row:last-child { border-bottom: none; }
+.nfc-row:hover { background: #fafbfc; }
+.nfc-ico {
+  width: 24px; height: 24px; border-radius: 7px; flex: none; margin-top: 1px;
+  display: grid; place-items: center; background: var(--surface); color: var(--text-2);
+}
+.nfc-ico.danger { background: var(--danger-weak); color: var(--danger); }
+.nfc-ico.warn { background: var(--warn-weak); color: var(--warn); }
+.nfc-ico.info { background: var(--brand-weak); color: var(--brand); }
+.nfc-main { flex: 1; min-width: 0; }
+.nfc-t {
+  font-size: 13px; color: var(--text-2); display: flex; align-items: center; gap: 6px;
+  flex-wrap: wrap; line-height: 1.5;
+}
+.nfc-row.unread .nfc-t { color: var(--text); font-weight: 600; }
+.nfc-t.link { cursor: pointer; }
+.nfc-t.link:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.nfc-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--brand); flex: none; }
+.nfc-cnt {
+  font-style: normal; font-size: 10.5px; line-height: 16px; padding: 0 5px;
+  border-radius: 4px; background: var(--surface); color: var(--text-3); font-weight: 400;
+}
+.nfc-badge {
+  font-style: normal; font-size: 10.5px; line-height: 16px; padding: 0 6px;
+  border-radius: 4px; background: var(--success-weak); color: var(--success); font-weight: 400;
+}
+.nfc-d {
+  margin-top: 3px; font-size: 12px; color: var(--text-3); line-height: 1.65;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.nfc-acts { display: flex; align-items: center; gap: 8px; flex: none; padding-top: 1px; }
+.nfc-go { font-size: 12px; color: var(--brand); cursor: pointer; padding: 4px 6px; border-radius: 6px; white-space: nowrap; }
+.nfc-go:hover { background: var(--brand-weak); }
+.nfc-time { flex: none; width: 78px; text-align: right; font-size: 11px; color: var(--text-3); padding-top: 4px; white-space: nowrap; }
+.nfc-pager { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 0 2px; }
+.nfc-pgnote { font-size: 11.5px; color: var(--text-3); }
+
+/* 发什么、发给谁 */
+.nfc-kv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 4px; }
+.nfc-kvr {
+  border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; background: #fcfcfd;
+  min-width: 0;
+}
+.nfc-kvr span { display: block; font-size: 11.5px; color: var(--text-3); }
+.nfc-kvr b { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 500; color: var(--text-2); line-height: 1.55; }
+
+/* 清理弹窗 */
+.nfc-clr-tip { font-size: 12.5px; color: var(--text-3); margin-bottom: 12px; }
+.nfc-clr-list { display: flex; flex-direction: column; gap: 7px; }
+.nfc-clr-item {
+  display: flex; align-items: flex-start; gap: 9px; padding: 9px 11px;
+  border: 1px solid var(--border); border-radius: 8px; cursor: pointer; background: #fff;
+}
+.nfc-clr-item:hover { border-color: #bcd0ff; }
+.nfc-clr-item.on { border-color: #9db9ff; background: #f7faff; }
+.nfc-clr-item.dis { opacity: .5; cursor: not-allowed; background: #fafbfc; }
+.nfc-clr-item input { margin: 2px 0 0; accent-color: var(--brand); flex: none; }
+.nfc-clr-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nfc-clr-name { font-size: 13px; color: var(--text); font-weight: 500; }
+.nfc-clr-desc { font-size: 11.5px; color: var(--text-3); }
+.nfc-clr-pre {
+  margin-top: 14px; padding: 10px 12px; border-radius: 8px;
+  background: var(--danger-weak); color: #b42318; font-size: 12.5px; text-align: center;
+}
+.nfc-clr-pre.zero { background: var(--surface); color: var(--text-3); }
+.nfc-clr-pre b { font-size: 14px; }
+
+@media (max-width: 980px) {
+  .nfc-tiles { grid-template-columns: repeat(3, 1fr); }
+  .nfc-kv { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 760px) {
+  .nfc-tiles { grid-template-columns: repeat(2, 1fr); }
+  .nfc-time { display: none; }
+  .nfc-kv { grid-template-columns: 1fr; }
+  .nfc-acts { flex-direction: column; align-items: flex-end; }
+}

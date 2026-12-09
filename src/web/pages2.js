@@ -397,18 +397,6 @@ document.addEventListener('click', async (e) => {
 
   if (act === 'disk-tab') { S.diskTab = t.dataset.tab; render(); return; }
   if (act === 'docker-tab') { S.dockerTab = t.dataset.tab; render(); return; }
-  if (act === 'notify-filter') { S.notifyFilter = t.dataset.f; render(); return; }
-  if (act === 'notify-read') {
-    await api('/api/notify/read?id=' + encodeURIComponent(t.dataset.id), { method: 'POST' });
-    render();
-    return;
-  }
-  if (act === 'notify-read-all') {
-    await api('/api/notify/read?all=1', { method: 'POST' });
-    toast('已全部标为已读');
-    render();
-    return;
-  }
 
   if (act === 'dk') {
     const op = t.dataset.op, name = t.dataset.name;
