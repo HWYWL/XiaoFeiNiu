@@ -35,6 +35,7 @@ func main() {
 	}
 
 	loadSettings()
+	loadPowerCfg()
 	loadNotify()
 	loadSecState()
 	initCheckCache()
@@ -46,6 +47,7 @@ func main() {
 	startStorageSampler()
 	startNDBackground()
 	startSvcSampler()
+	startHwSampler()
 	startupCheckup()
 	// 预热：公网 IP 要串外网（最坏 7 秒），Docker 概览要跑 docker CLI（2~4 秒），
 	// 都放到后台，用户点开首页时不用等冷启动。
@@ -149,6 +151,21 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/checkup", apiCheckup)
 	h("/api/checkup/run", apiCheckupRun)
 	h("/api/hardware", apiHardware)
+	h("/api/hardware/live", apiHwLive)
+	h("/api/hardware/trend", apiHwTrend)
+	h("/api/hardware/power", apiPower)
+	h("/api/hardware/power/price", apiPowerPrice)
+	h("/api/hardware/stress/status", apiStressStatus)
+	h("/api/hardware/stress/start", apiStressStart)
+	h("/api/hardware/stress/stop", apiStressStop)
+	h("/api/hardware/stress/pause", apiStressPause)
+	h("/api/hardware/stress/history", apiStressHistory)
+	h("/api/hardware/usb", apiHwUSB)
+	h("/api/hardware/usb/verify", apiHwUSBVerify)
+	h("/api/hardware/usb/verify/status", apiHwUSBVerifyStatus)
+	h("/api/hardware/usb/verify/stop", apiHwUSBVerifyStop)
+	h("/api/hardware/klog", apiHwKlog)
+	h("/api/hardware/journal", apiHwJournal)
 	h("/api/disk", apiDisk)
 	h("/api/st", apiStorage)
 	h("/api/st/smart", apiStorageSmart)
