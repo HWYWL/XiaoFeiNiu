@@ -322,46 +322,6 @@ function drawDiag(r) {
     <div class="pre">${esc((r.lines || []).join('\n') || r.error || '无输出')}</div>`;
 }
 
-/* ---------------- 硬盘存储 ---------------- */
-PAGES.disk = async (view) => {
-  const d = await api('/api/disk');
-  const tabs = [['disks', '硬盘'], ['fs', '存储空间'], ['io', '读写']];
-  view.innerHTML = pageHead('硬盘存储', `${(d.devices || []).length} 块存储设备 · ${(d.fs || []).length} 个文件系统`, '') + `
-    <div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body">
-      <div class="tabs">${tabs.map(([k, n]) => `<div class="tab ${S.diskTab === k ? 'active' : ''}" data-act="disk-tab" data-tab="${k}">${n}</div>`).join('')}</div>
-      ${S.diskTab === 'disks' ? `
-        <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(360px,1fr))">
-        ${(d.devices || []).map((x) => `
-          <div class="card" style="margin:0">
-            <div class="row between"><div class="row">${ico('disk', 15)}<b style="font-size:14px">${esc(x.name)}</b>
-              <span class="chip ${x.health === 'ok' ? 'ok' : 'warn'}">${x.health === 'ok' ? '健康' : '留意'}</span></div>
-              <span class="tiny muted">${esc(x.kind)}</span></div>
-            <div style="margin-top:8px">
-              ${kvRow('型号', esc(x.model || '—'))}
-              ${kvRow('容量', fmtBytes(x.size))}
-              ${kvRow('挂载', esc(x.mounts || '未挂载'))}
-              ${kvRow('文件系统', esc(x.fstype || '—'))}
-              ${x.wear ? kvRow('寿命', esc(x.wear)) : ''}
-              ${x.serial ? kvRow('序列号', `<span class="mono tiny">${esc(x.serial)}</span>`) : ''}
-            </div>
-            ${x.health_note ? `<div class="chip warn" style="margin-top:10px">${esc(x.health_note)}</div>` : ''}
-          </div>`).join('')}
-        </div>` : ''}
-      ${S.diskTab === 'fs' ? `
-        ${(d.usages || []).map((x) => `
-          <div class="fs-row">
-            <div class="row between"><span class="fs-mount">${esc(x.mount)}</span>
-              <span class="tiny muted">${fmtBytes(x.used)} / ${fmtBytes(x.total)} · ${x.percent.toFixed(1)}%</span></div>
-            <div class="bar ${levelOf(x.percent, 82, 92)}" style="margin-top:7px"><i style="width:${clamp(x.percent, 0, 100)}%"></i></div>
-            <div class="fs-foot"><span>${esc(x.device)} · ${esc(x.fstype)}</span><span>可用 ${fmtBytes(x.avail)}</span></div>
-          </div>`).join('')}` : ''}
-      ${S.diskTab === 'io' ? `
-        <table class="tb"><thead><tr><th>设备</th><th class="num">累计读</th><th class="num">累计写</th></tr></thead><tbody>
-        ${(d.io || []).map((x) => `<tr><td class="mono">${esc(x.name)}</td><td class="num">${fmtBytes(x.read)}</td><td class="num">${fmtBytes(x.write)}</td></tr>`).join('')}
-        </tbody></table>` : ''}
-    </div></div>`;
-};
-
 /* ---------------- 硬件信息 ---------------- */
 PAGES.hardware = async (view) => {
   const load = async () => {
