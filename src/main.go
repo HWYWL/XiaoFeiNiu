@@ -44,6 +44,7 @@ func main() {
 	startTimelineCron()
 	startNetSampler()
 	startNDBackground()
+	startSvcSampler()
 	startupCheckup()
 	// 预热：公网 IP 要串外网（最坏 7 秒），Docker 概览要跑 docker CLI（2~4 秒），
 	// 都放到后台，用户点开首页时不用等冷启动。
@@ -151,6 +152,7 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/docker", apiDocker)
 	h("/api/docker/action", apiDockerAction)
 	h("/api/services", apiServices)
+	h("/api/services/act", apiSvcAct)
 	h("/api/network", apiNetwork)
 	h("/api/net/conns", apiNetConns)
 	h("/api/net/hist", apiNetHist)

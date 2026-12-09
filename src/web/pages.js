@@ -322,57 +322,6 @@ function drawDiag(r) {
     <div class="pre">${esc((r.lines || []).join('\n') || r.error || '无输出')}</div>`;
 }
 
-/* ---------------- 服务进程 ---------------- */
-PAGES.services = async (view) => {
-  const load = async () => {
-    const d = await api('/api/services');
-    S.data.services = d;
-    drawServices(d);
-  };
-  view.innerHTML = pageHead('服务进程', '按 CPU 占用排序的进程，以及 systemd 服务状态') + '<div id="svcBody"><div class="card"><div class="empty">正在读取…</div></div></div>';
-  await load();
-  S.timer = setInterval(() => { if (S.page === 'services') load().catch(() => {}); }, 6000);
-};
-
-function drawServices(d) {
-  const box = $('#svcBody');
-  if (!box) return;
-  const q = (S.svcQuery || '').toLowerCase();
-  const procs = (d.procs || []).filter((p) => !q || p.comm.toLowerCase().includes(q) || (p.args || '').toLowerCase().includes(q));
-  box.innerHTML = `
-    <div class="stat-grid sec">
-      ${statCard('进程总数', String(d.total || 0), '个', 'CPU ' + (d.cpu || 0).toFixed(1) + '%', 'activity')}
-      ${statCard('内存', (d.mem.percent || 0).toFixed(1), '%', fmtBytes(d.mem.used) + ' / ' + fmtBytes(d.mem.total), 'memory')}
-      ${statCard('系统服务', String(d.running || 0), '个运行', '共 ' + (d.units || []).length + ' 个服务单元', 'layers')}
-      ${statCard('失败服务', String((d.failed || []).length), '个', (d.failed || [])[0] || 'systemd 状态正常', 'alert')}
-    </div>
-    <div class="card sec">
-      <div class="row between wrap" style="margin-bottom:10px">
-        <b style="font-size:14px">进程列表</b>
-        <div class="row"><input class="inp" id="svcQ" placeholder="搜索进程名或命令行" value="${esc(S.svcQuery)}" style="width:200px"></div>
-      </div>
-      <table class="tb"><thead><tr><th>进程</th><th>PID</th><th>用户</th><th class="num">CPU</th><th class="num">内存</th><th>命令行</th></tr></thead><tbody>
-        ${procs.slice(0, 60).map((p) => `<tr>
-          <td><b style="font-weight:500">${esc(p.comm)}</b></td><td class="mono">${p.pid}</td><td class="tiny muted">${esc(p.user || '—')}</td>
-          <td class="num">${p.cpu.toFixed(1)}%</td><td class="num">${p.mem_pct.toFixed(1)}%</td>
-          <td class="tiny muted ellip" style="max-width:420px" title="${esc(p.args)}">${esc(p.args || '—')}</td>
-        </tr>`).join('') || '<tr><td colspan="6" class="empty">没有匹配的进程</td></tr>'}
-      </tbody></table>
-    </div>
-    <div class="card sec">
-      <div class="row between" style="margin-bottom:10px"><b style="font-size:14px">systemd 服务</b><span class="tiny muted">共 ${(d.units || []).length} 个</span></div>
-      <table class="tb"><thead><tr><th>服务</th><th>状态</th><th>子状态</th><th>说明</th></tr></thead><tbody>
-        ${(d.units || []).slice(0, 40).map((u) => `<tr>
-          <td class="mono">${esc(u.name)}</td>
-          <td><span class="chip ${u.active === 'active' ? 'ok' : u.active === 'failed' ? 'danger' : 'plain'}">${esc(u.active)}</span></td>
-          <td class="tiny muted">${esc(u.sub)}</td><td class="tiny muted ellip" style="max-width:380px">${esc(u.desc)}</td>
-        </tr>`).join('')}
-      </tbody></table>
-    </div>`;
-  const q2 = $('#svcQ');
-  if (q2) q2.addEventListener('input', (e) => { S.svcQuery = e.target.value; drawServices(S.data.services); $('#svcQ').focus(); });
-}
-
 /* ---------------- 通知中心 ---------------- */
 PAGES.notify = async (view) => {
   const d = await api('/api/notify');

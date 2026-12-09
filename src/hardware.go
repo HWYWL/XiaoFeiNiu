@@ -172,30 +172,3 @@ func systemdUnits() []Unit {
 	return rows
 }
 
-func apiServices(w http.ResponseWriter, r *http.Request) {
-	procs := topProcs(200)
-	total := 0
-	if entries, err := os.ReadDir("/proc"); err == nil {
-		for _, e := range entries {
-			if _, err := strconv.Atoi(e.Name()); err == nil {
-				total++
-			}
-		}
-	}
-	units := systemdUnits()
-	running := 0
-	for _, u := range units {
-		if u.Active == "active" {
-			running++
-		}
-	}
-	ok(w, map[string]any{
-		"procs":   procs,
-		"total":   total,
-		"units":   units,
-		"running": running,
-		"failed":  failedServices(),
-		"mem":     readMemInfo(),
-		"cpu":     lastSample().CPU,
-	})
-}

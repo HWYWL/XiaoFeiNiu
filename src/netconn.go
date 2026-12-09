@@ -208,6 +208,7 @@ var (
 	ncFlowPrevAt time.Time
 	ncFlowTop  []NCOutboundRank
 	ncConnRate = map[string][2]float64{}
+	ncProcRate = map[int][2]float64{}
 	ncLastSeen = map[int]time.Time{}
 )
 
@@ -861,8 +862,41 @@ func ncSampleFlow() {
 		rank = rank[:6]
 	}
 	ncFlowTop = rank
+	// 服务进程页要的是「每个 PID 的上下行」，这里顺手按 pid 再聚合一份
+	// （上面的 sum 按进程名聚合且只算公网连接，服务进程页要连内网一起算）
+	pidSum := map[int][2]float64{}
+	for key, s := range cur {
+		prev, ok := ncFlowPrev[key]
+		if !ok || s.PID == 0 {
+			continue
+		}
+		up := float64(0)
+		down := float64(0)
+		if s.Up >= prev.Up {
+			up = float64(s.Up-prev.Up) / dt
+		}
+		if s.Down >= prev.Down {
+			down = float64(s.Down-prev.Down) / dt
+		}
+		if up <= 0 && down <= 0 {
+			continue
+		}
+		v := pidSum[s.PID]
+		pidSum[s.PID] = [2]float64{v[0] + up, v[1] + down}
+	}
+	ncProcRate = pidSum
 	ncFlowPrev = cur
 	ncFlowPrevAt = now
+}
+
+// ncProcRates 取某个进程的实时上下行（B/s），采样间隔 10 秒，取不到就是 0
+func ncProcRates(pid int) (up, down float64) {
+	ncFlowMu.Lock()
+	defer ncFlowMu.Unlock()
+	if v, ok := ncProcRate[pid]; ok {
+		return v[0], v[1]
+	}
+	return 0, 0
 }
 
 func ncKindName(proc string) string {

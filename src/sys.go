@@ -325,6 +325,7 @@ func cpuCores() int {
 
 type ProcRow struct {
 	PID     int     `json:"pid"`
+	PPID    int     `json:"ppid"`
 	Comm    string  `json:"comm"`
 	Args    string  `json:"args"`
 	CPU     float64 `json:"cpu"`
@@ -334,6 +335,9 @@ type ProcRow struct {
 	User    string  `json:"user"`
 	App     string  `json:"app"`
 	AppKind string  `json:"app_kind"`
+	Threads int     `json:"threads"`
+	CPUTick uint64  `json:"cpu_tick"`
+	Start   uint64  `json:"start_tick"`
 }
 
 // topProcs 用两次 /proc/stat 的差值计算进程 CPU 占比（近似 top 口径）
@@ -386,6 +390,22 @@ func topProcs(limit int) []ProcRow {
 		if p.Comm == "" {
 			continue
 		}
+		// 父进程 / 线程数 / 累计 CPU / 启动时刻：服务进程页要显示「已运行」和详情
+		if b, err := os.ReadFile(base + "/stat"); err == nil {
+			s := string(b)
+			if i := strings.LastIndex(s, ")"); i > 0 {
+				f := strings.Fields(s[i+1:])
+				// f[0]=state f[1]=ppid f[11]=utime f[12]=stime f[17]=num_threads f[19]=starttime
+				if len(f) > 19 {
+					p.PPID, _ = strconv.Atoi(f[1])
+					u, _ := strconv.ParseUint(f[11], 10, 64)
+					st, _ := strconv.ParseUint(f[12], 10, 64)
+					p.CPUTick = u + st
+					p.Threads, _ = strconv.Atoi(f[17])
+					p.Start, _ = strconv.ParseUint(f[19], 10, 64)
+				}
+			}
+		}
 		if j1, okp := snap1[pid]; okp && dtotal > 0 {
 			if j2, ok2 := snap2[pid]; ok2 && j2 >= j1 {
 				p.CPU = round2(float64(j2-j1) / dtotal * 100)
@@ -415,7 +435,7 @@ func topProcs(limit int) []ProcRow {
 		}
 		return rows[i].MemRSS > rows[j].MemRSS
 	})
-	if len(rows) > limit {
+	if limit > 0 && len(rows) > limit {
 		rows = rows[:limit]
 	}
 	return rows
