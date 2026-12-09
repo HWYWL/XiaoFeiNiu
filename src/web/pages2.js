@@ -10,38 +10,162 @@
 /* 软件设置：见 settings2.js（照牛管家「软件设置」四页签复刻） */
 
 /* ---------------- 关于 ---------------- */
+/* 更新记录：新版本往数组头部加，页面只展示前 6 条，其余折叠 */
+const AB_LOG = [
+  ['1.6.0', '2026-12-09', '关于产品：重做页面——版本概览、运行环境、完整更新记录与隐私说明，新增检查更新 / 复制信息 / 诊断包'],
+  ['1.5.0', '2026-12-09', '软件设置：四页签（通用 / 通知 / AI 助手 / 网络）、通知渠道与推送策略、每日简报、配置迁移、诊断包'],
+  ['1.4.1', '2026-12-09', '空间分析：目录页与全卷大文件表都补上完整路径列'],
+  ['1.4.0', '2026-12-09', '空间分析：按目录 / 按类型看占用、重复文件与已解压包清理、回收站与自动维护、每周增长'],
+  ['1.3.0', '2026-12-09', '系统清理：15 类清理项分三组、只读扫描、整类或逐项勾选、真命令清理、历史与扫描范围'],
+  ['1.2.9', '2026-12-09', '应用商店：官方商店安装的应用打标，点更新时直接指路去应用中心'],
+  ['1.2.8', '2026-12-09', '应用商店：更新改走应用中心升级 RPC，原地升版、数据保留并核对版本'],
+  ['1.2.7', '2026-12-09', '应用商店：多软件源应用市场，索引聚合、在线安装、图标本地缓存'],
+  ['1.2.6', '2026-12-09', '快捷桌面：桌面图标集中管理，可添加、改名、换图标、开关显隐、清理残留'],
+  ['1.2.5', '2026-12-09', 'Docker：七页签（概览 / 容器 / Compose / 镜像 / 网络 / 日志 / 设置）'],
+  ['1.2.3', '2026-12-09', '硬件信息：五页签（概览 / 系统功耗 / 压力测试 / USB 设备 / 系统日志）'],
+  ['1.2.2', '2026-12-09', '硬盘存储：四页签（硬盘 / 存储空间 / 快照 / 磁盘工具）'],
+  ['1.2.1', '2026-12-09', '通知中心：五格概况、通知记录、推送规则'],
+  ['1.2.0', '2026-12-09', '服务进程：全部进程 / 需要关注 / 开机自启'],
+  ['1.1.8', '2026-12-08', '网络工具：七个页签（连通性 / 带宽测速 / 流量统计 / 路由追踪 / 局域网设备 / 抓包 / 其他）'],
+  ['1.0.40', '2026-12-08', '网络连接：四页签（活跃服务 / 全部连接 / 疑似异常 / 威胁）'],
+  ['1.0.24', '2026-12-08', '威胁防护：安全总览 / 扫描与隔离 / 实时防护 / 变化时间线'],
+  ['1.0.18', '2026-12-08', '双架构单包（arm64 + amd64），一键体检按参考应用重做'],
+  ['1.0.0', '2026-12-08', '首个版本：首页、体检、威胁防护、网络、进程、通知、存储、硬件、Docker、应用、清理、空间、远程、设置'],
+];
+const AB = { d: null, all: false, checking: false };
+
+/* 系统名去掉括号里的版本代号，卡片里放得下；要全名看下面的运行环境表 */
+const abOs = (s) => String(s || '').replace(/\s*\([^)]*\)\s*$/, '');
+
+function abVerCmp(a, b) {
+  const pa = String(a || '').split(/[.\-+]/).map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').split(/[.\-+]/).map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0, y = pb[i] || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
+async function abCopy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* 内嵌窗口可能拒绝剪贴板权限 */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok2 = false;
+  try { ok2 = document.execCommand('copy'); } catch (e) { ok2 = false; }
+  ta.remove();
+  return ok2;
+}
+
+function abNote(cls, html) {
+  const n = $('#abNote');
+  if (!n) return;
+  n.className = 'ab-note show ' + cls;
+  n.innerHTML = html;
+}
+
 PAGES.about = async (view) => {
   const d = await api('/api/about');
-  view.innerHTML = pageHead('关于产品', '飞牛面板 · 飞牛 fnOS 系统管家', '') + `
-    <div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body">
-      <div class="row" style="gap:16px;align-items:flex-start">
-        <img src="assets/logo.png" style="width:64px;height:64px;border-radius:16px" alt="">
-        <div>
-          <div style="font-size:17px;font-weight:600">飞牛面板 <span class="chip brand">v${esc(d.version)}</span></div>
-          <div class="tiny muted" style="margin-top:6px;line-height:1.7;max-width:620px">
-            飞牛面板是给飞牛 fnOS 做的一站式系统管家：把温度、内存、存储、进程、Docker、端口这些零散信息收在一屏里，
-            顺带把体检、清理、空间分析这些“平时想不起来做”的事变成一键操作。全部数据来自本机，不外传。
+  AB.d = d;
+  AB.all = false;
+  const fact = (k, ic, v, s, title) => `<div class="ab-fact">
+      <div class="k">${ico(ic, 13)}${esc(k)}</div>
+      <div class="v" title="${esc(title || v)}">${esc(v)}</div>
+      <div class="s" title="${esc(s)}">${esc(s)}</div>
+    </div>`;
+
+  view.innerHTML = pageHead('关于产品', '飞牛面板 · 飞牛 fnOS 系统管家 · v' + d.version, '') + `
+    <div class="panel ab-top">
+      <div class="ab-hero">
+        <img class="ab-logo" src="assets/logo.png" alt="飞牛面板">
+        <div class="ab-main">
+          <div class="ab-name">飞牛面板<span class="ab-ver">v${esc(d.version)}</span></div>
+          <div class="ab-tag">飞牛 fnOS 上的一站式系统管家</div>
+          <div class="ab-desc">
+            把这台机器的温度、内存、存储、进程、Docker、端口收在一屏里，体检、清理、空间分析这些「平时想不起来做」的事也能一键完成。
+            全部数据读自本机，没有账号、没有云端、没有埋点。
+          </div>
+          <div class="ab-meta">
+            <span>${ico('terminal', 12)}Go 1.22</span>
+            <span>${ico('server', 12)}${esc(d.arch)}</span>
+            <span>${ico('layers', 12)}构建 ${esc(d.build)}</span>
+            <span>${ico('shield', 12)}MIT 许可</span>
           </div>
         </div>
-      </div>
-      <div class="card" style="margin-top:16px">
-        ${kvRow('应用 ID', '<span class="mono">com.yi.xiaofeiniu</span>')}
-        ${kvRow('版本', 'v' + esc(d.version) + ' · 构建 ' + esc(d.build))}
-        ${kvRow('安装时间', esc(d.installed || '—'))}
-        ${kvRow('主机', esc(d.host) + ' · ' + esc(d.arch))}
-        ${kvRow('系统', esc(d.os) + ' · 内核 ' + esc(d.kernel))}
-        ${kvRow('硬件', d.cores + ' 核 · ' + esc(d.mem) + ' 内存')}
-        ${kvRow('运行时长', esc(d.uptime))}
-        ${kvRow('数据目录', '<span class="mono tiny">' + esc(d.data_dir) + '</span>')}
-      </div>
-      <div class="card" style="margin-top:12px">
-        <b style="font-size:14px">更新记录</b>
-        <div class="tiny muted" style="margin-top:8px;line-height:1.9">
-          <b style="color:var(--text-2)">v1.0.0</b> · 首个版本：首页总览、一键体检、威胁防护、网络连接/工具、服务进程、通知中心、
-          硬盘存储、硬件信息、Docker、快捷桌面、应用商店、系统清理、空间分析、访问总览/公网直连/内网穿透、软件设置。
+        <div class="ab-acts">
+          <button class="btn btn-primary btn-sm" data-act="ab-check" id="abCheck">${ico('refresh', 13)}检查更新</button>
+          <button class="btn btn-sm" data-act="ab-copy" id="abCopy">${ico('copy', 13)}复制信息</button>
+          <button class="btn btn-sm" data-act="ab-diag" id="abDiag">${ico('download', 13)}诊断包</button>
         </div>
       </div>
-    </div></div>`;
+      <div class="ab-note" id="abNote"></div>
+    </div>
+
+    <div class="ab-facts">
+      ${fact('版本', 'info', 'v' + d.version, '构建 ' + d.build)}
+      ${fact('运行时长', 'clock', d.uptime || '—', '安装于 ' + (d.installed || '—'))}
+      ${fact('硬件', 'cpu', d.cores + ' 核 · ' + d.mem, d.arch)}
+      ${fact('系统', 'server', abOs(d.os) || '—', '内核 ' + (d.kernel || '—'), d.os + ' · 内核 ' + d.kernel)}
+    </div>
+
+    <div class="ab-cols">
+      <div class="card">
+        <div class="card-head"><b>运行环境</b><span class="card-sub">${esc(d.host)}</span></div>
+        ${kvRow('应用 ID', '<span class="mono">com.yi.xiaofeiniu</span>')}
+        ${kvRow('版本', 'v' + esc(d.version))}
+        ${kvRow('构建', '<span class="mono">' + esc(d.build) + '</span>')}
+        ${kvRow('安装时间', esc(d.installed || '—'))}
+        ${kvRow('主机名', esc(d.host))}
+        ${kvRow('系统', esc(d.os))}
+        ${kvRow('内核', '<span class="mono">' + esc(d.kernel) + '</span>')}
+        ${kvRow('架构', esc(d.arch))}
+        ${kvRow('运行时', 'Go ' + '1.22')}
+        ${kvRow('数据目录', '<span class="mono tiny">' + esc(d.data_dir) + '</span>')}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><b>更新记录</b><span class="card-sub">共 ${AB_LOG.length} 个版本</span></div>
+        <div class="ab-log${AB.all ? ' all' : ''}" id="abLog"><div class="ab-log-in">
+          ${AB_LOG.map((x, i) => `<div class="ab-item${i === 0 ? ' cur' : ''}${i > 5 ? ' ab-old' : ''}">
+              <div class="ab-v">v${esc(x[0])}<span class="d">${esc(x[1])}</span>${i === 0 ? '<span class="chip brand">当前</span>' : ''}</div>
+              <div class="ab-t">${esc(x[2])}</div>
+            </div>`).join('')}
+        </div></div>
+        <button class="ab-more" data-act="ab-more" id="abMore">
+          <span id="abMoreTxt">展开全部 ${AB_LOG.length} 个版本</span>${ico('down', 12)}
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><b>数据与隐私</b><span class="card-sub">面板本身不产生任何对外请求</span></div>
+      <div class="ab-priv">
+        <div class="ab-priv-i"><div class="ab-priv-ico">${ico('database', 15)}</div><div>
+          <div class="ab-priv-t">读自本机</div>
+          <div class="ab-priv-d">指标来自 /proc、/sys、docker、systemctl、ss 等本机接口，不依赖任何云端账号。</div>
+        </div></div>
+        <div class="ab-priv-i"><div class="ab-priv-ico">${ico('shield', 15)}</div><div>
+          <div class="ab-priv-t">零上报零埋点</div>
+          <div class="ab-priv-d">没有统计、没有用量回传；只有你自己配置的通知渠道会收到消息。</div>
+        </div></div>
+        <div class="ab-priv-i"><div class="ab-priv-ico">${ico('key', 15)}</div><div>
+          <div class="ab-priv-t">密钥只存本机</div>
+          <div class="ab-priv-d">Webhook、邮箱密码、AI Key 存在本机 0600 文件里，界面只回显尾号。</div>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="ab-foot">
+      <div class="ab-links">
+        <a href="https://github.com/HWYWL/XiaoFeiNiu" target="_blank" rel="noopener">${ico('external', 13)}项目主页</a>
+        <a href="https://github.com/HWYWL/XiaoFeiNiu/issues" target="_blank" rel="noopener">${ico('info', 13)}问题反馈</a>
+        <span>MIT License</span>
+      </div>
+      <div>飞牛面板 · 一叶秋枫 · 2026</div>
+    </div>`;
 };
 
 /* ---------------- 事件 ---------------- */
@@ -49,6 +173,88 @@ document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-act]');
   if (!t) return;
   const act = t.dataset.act;
+
+  if (act === 'ab-copy') {
+    const d = AB.d;
+    if (!d) return;
+    const txt = [
+      '飞牛面板 v' + d.version + '（构建 ' + d.build + '）',
+      '主机：' + d.host + ' · ' + d.arch,
+      '系统：' + d.os + ' · 内核 ' + d.kernel,
+      '硬件：' + d.cores + ' 核 · ' + d.mem + ' 内存',
+      '运行时长：' + d.uptime,
+      '数据目录：' + d.data_dir,
+    ].join('\n');
+    const okCopy = await abCopy(txt);
+    if (okCopy) {
+      abNote('ok', '版本与主机信息已复制到剪贴板');
+    } else {
+      // 内网 http 页面拿不到剪贴板权限时，至少让信息能手动选中
+      abNote('warn', '浏览器没给剪贴板权限，下面是全部信息，可手动选中复制：' +
+        '<textarea class="ab-copybox" readonly onclick="this.select()">' + esc(txt) + '</textarea>');
+    }
+    toast(okCopy ? '已复制' : '已展开信息，可手动复制');
+    return;
+  }
+  if (act === 'ab-diag') {
+    const btn = $('#abDiag');
+    if (btn) btn.disabled = true;
+    const a = document.createElement('a');
+    a.href = API_BASE + '/api/diag/export';
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => { if (btn) btn.disabled = false; }, 1500);
+    toast('诊断包已开始下载');
+    return;
+  }
+  if (act === 'ab-more') {
+    AB.all = !AB.all;
+    const log = $('#abLog');
+    const txt = $('#abMoreTxt');
+    const more = $('#abMore');
+    if (log) log.classList.toggle('all', AB.all);
+    if (txt) txt.textContent = AB.all ? '收起' : '展开全部 ' + AB_LOG.length + ' 个版本';
+    if (more) {
+      const svg = more.querySelector('svg');
+      if (svg) svg.style.transform = AB.all ? 'rotate(180deg)' : '';
+    }
+    return;
+  }
+  if (act === 'ab-check') {
+    if (AB.checking || !AB.d) return;
+    AB.checking = true;
+    const btn = $('#abCheck');
+    const old = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = ico('refresh', 13) + '检查中…'; }
+    abNote('warn', '正在向软件源确认最新版本…');
+    try {
+      const res = await api('/api/appstore/list?refresh=1');
+      const apps = (res.catalog && res.catalog.apps) || [];
+      const self = apps.find((a) => /xiaofeiniu/i.test(String(a.slug || '') + ' ' + String(a.appname || '')));
+      const cur = AB.d.version;
+      if (!self) {
+        // 面板不在软件源里，只能如实说明，别硬说"已是最新"
+        abNote('info', '当前 v' + esc(cur) + '。软件源没有收录飞牛面板，没法在线比对版本；新版本发布在' +
+          '<a href="https://github.com/HWYWL/XiaoFeiNiu/releases" target="_blank" rel="noopener">项目主页</a>，安装包也是从那里下载。');
+      } else {
+        const rv = self.fpk_version || self.version || '';
+        if (abVerCmp(rv, cur) > 0) {
+          abNote('warn', '发现新版本 v' + esc(rv) + '，当前 v' + esc(cur) +
+            ' <button class="btn btn-sm" style="margin-left:8px" data-act="nav" data-page="store">去应用商店</button>');
+        } else {
+          abNote('ok', '已是最新版本 v' + esc(cur) + '（软件源最高 v' + esc(rv) + '）');
+        }
+      }
+    } catch (err) {
+      abNote('err', '检查更新失败：' + esc(err.message) + '。软件源可能暂时不可达，不影响本地使用。');
+    } finally {
+      AB.checking = false;
+      if (btn) { btn.disabled = false; btn.innerHTML = old; }
+    }
+    return;
+  }
 
   if (act === 'nav') {
     /* data-page 允许带 query（"security?tab=scan"）：通知中心的「去查看」要落到具体页签 */

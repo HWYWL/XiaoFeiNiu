@@ -1,5 +1,5 @@
 appname               = com.yi.xiaofeiniu
-version               = 1.5.0
+version               = 1.6.0
 display_name          = 飞牛面板
 desc                  = 飞牛面板（FeiNiu Panel）是飞牛 fnOS 上的一站式系统管家：首页总览、一键体检、威胁防护、网络连接与网络工具、服务进程、通知中心、硬盘存储、硬件信息、Docker、快捷桌面、应用商店、系统清理、空间分析、访问总览与内网穿透，全部数据取自本机，不外传。
 platform              = all

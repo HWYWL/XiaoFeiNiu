@@ -4950,3 +4950,92 @@ tr.sp-catfiles > td { padding: 0 12px 10px; background: #f7f9ff; border-bottom: 
   .st2-row { flex-direction: column; gap: 4px; }
   .st2-c { width: 100%; }
 }
+
+/* ---------- 关于产品 ---------- */
+.ab-top { border-radius: 0 0 var(--radius-card) var(--radius-card); border-top: none; }
+.ab-hero { display: flex; align-items: flex-start; gap: 18px; padding: 20px 20px 18px; flex-wrap: wrap; }
+.ab-logo { width: 72px; height: 72px; border-radius: 18px; flex: none; background: var(--brand-weak); object-fit: cover; }
+.ab-main { flex: 1 1 300px; min-width: 0; }
+.ab-name { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 600; letter-spacing: -.3px; line-height: 1.35; }
+.ab-ver { font-family: var(--mono); font-size: 11.5px; font-weight: 500; letter-spacing: 0; color: var(--brand); background: var(--brand-weak); border-radius: 4px; padding: 2px 6px; }
+.ab-tag { margin-top: 5px; font-size: 13px; color: var(--text-2); }
+.ab-desc { margin-top: 9px; font-size: 12.5px; line-height: 1.9; color: var(--text-3); max-width: 680px; }
+.ab-meta { margin-top: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ab-meta span { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 5px; background: var(--surface); font-size: 11.5px; color: var(--text-2); }
+.ab-meta span svg { color: var(--text-3); flex: none; }
+.ab-acts { display: flex; flex-direction: column; gap: 8px; flex: none; width: 128px; }
+.ab-acts .btn { width: 100%; justify-content: center; }
+
+.ab-note { display: none; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 20px 18px; padding: 9px 12px; border-radius: 6px; font-size: 12.5px; line-height: 1.7; }
+.ab-note.show { display: flex; }
+.ab-note.ok { background: var(--success-weak); color: #0a7a25; }
+.ab-note.warn { background: var(--warn-weak); color: #b25e00; }
+.ab-note.err { background: var(--danger-weak); color: #b42318; }
+.ab-note.info { background: var(--brand-weak); color: var(--brand-strong); }
+.ab-note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.ab-copybox {
+  flex: 1 0 100%; width: 100%; height: 140px; margin-top: 2px; padding: 8px 10px;
+  border: 1px solid #ffd9b3; border-radius: 6px; background: #fff; color: var(--text-2);
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.7; resize: vertical;
+}
+
+.ab-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.ab-fact { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 13px 15px; min-width: 0; }
+.ab-fact .k { font-size: 12px; color: var(--text-3); display: flex; align-items: center; gap: 5px; }
+.ab-fact .v { margin-top: 6px; font-size: 16px; font-weight: 600; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ab-fact .s { margin-top: 3px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ab-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); gap: 12px; margin-top: 12px; align-items: start; }
+.ab-cols .card { margin-top: 0; }
+
+.ab-log { padding-left: 16px; margin-top: 12px; max-height: 402px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ab-log-in { position: relative; }
+.ab-log-in::before { content: ''; position: absolute; left: -13px; top: 7px; bottom: 9px; width: 1px; background: var(--border); }
+.ab-item { position: relative; padding-bottom: 14px; }
+.ab-item:last-child { padding-bottom: 0; }
+.ab-item::before {
+  content: ''; position: absolute; left: -16px; top: 5px; width: 7px; height: 7px;
+  border-radius: 50%; background: #fff; border: 1.5px solid #c9cdd4;
+}
+.ab-item.cur::before { border-color: var(--brand); background: var(--brand); box-shadow: 0 0 0 3px var(--brand-weak); }
+.ab-item.ab-old { display: none; }
+.ab-log.all .ab-item.ab-old { display: block; }
+.ab-v { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.ab-v .d { font-size: 11.5px; font-weight: 400; color: var(--text-3); }
+.ab-t { margin-top: 3px; font-size: 12.5px; line-height: 1.75; color: var(--text-2); }
+.ab-more {
+  margin-top: 14px; width: 100%; height: 30px; border: 1px dashed var(--border); background: #fff;
+  border-radius: 6px; color: var(--text-3); font-size: 12px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+}
+.ab-more:hover { color: var(--brand); border-color: #bcd0ff; background: #fafcff; }
+.ab-more svg { transition: transform .15s; }
+
+.ab-priv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 22px; margin-top: 14px; }
+.ab-priv-i { display: flex; gap: 10px; min-width: 0; }
+.ab-priv-ico { width: 30px; height: 30px; border-radius: 8px; flex: none; display: grid; place-items: center; background: var(--brand-weak); color: var(--brand); }
+.ab-priv-t { font-size: 13px; font-weight: 600; }
+.ab-priv-d { margin-top: 3px; font-size: 12px; line-height: 1.75; color: var(--text-3); }
+
+.ab-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding: 0 2px 2px; font-size: 12px; color: var(--text-3); }
+.ab-links { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ab-links a { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); }
+.ab-links a:hover { color: var(--brand); }
+
+@media (max-width: 1080px) {
+  .ab-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ab-cols { grid-template-columns: minmax(0, 1fr); }
+  .ab-priv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .ab-hero { padding: 16px; gap: 14px; }
+  .ab-logo { width: 56px; height: 56px; border-radius: 14px; }
+  .ab-name { font-size: 18px; }
+  .ab-acts { flex-direction: row; width: 100%; gap: 6px; }
+  .ab-acts .btn { flex: 1; padding: 0 8px; }
+  .ab-note { margin: 0 16px 16px; }
+  .ab-facts { gap: 8px; }
+  .ab-priv { grid-template-columns: minmax(0, 1fr); }
+  .ab-foot { margin-top: 12px; }
+  .ab-log { max-height: none; overflow: visible; }
+}
