@@ -271,6 +271,16 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/space", apiSpace)
 	h("/api/apps", apiApps)
 	h("/api/appicon", apiAppIcon)
+
+	// 应用商店（多软件源：默认 fnOS Apps，可增删改）
+	h("/api/appstore/list", apiStList)
+	h("/api/appstore/installed", apiStInstalled)
+	h("/api/appstore/config", apiStConfig)
+	h("/api/appstore/install", apiStInstall)
+	h("/api/appstore/upgrade", apiStUpgrade)
+	h("/api/appstore/uninstall", apiStUninstall)
+	h("/api/appstore/task", apiStTask)
+	h("/api/appstore/icon", apiStIcon)
 	h("/api/notify", apiNotify)
 	h("/api/notify/read", apiNotifyRead)
 	h("/api/notify/process", apiNotifyProcess)

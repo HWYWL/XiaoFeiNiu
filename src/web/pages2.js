@@ -1,31 +1,7 @@
 /* 飞牛面板 · 页面（续）：Docker / 应用 / 清理 / 空间 / 远程 / 设置 */
 'use strict';
 
-/* ---------------- 应用商店 ---------------- */
-PAGES.apps = async (view) => {
-  const d = await api('/api/apps');
-  view.innerHTML = pageHead('应用商店', '已安装的飞牛应用（来自 /var/apps）', '') + `
-    <div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body">
-      <div class="stat-grid" style="margin-bottom:14px">
-        ${statCard('已安装', String(d.total), '个', '来自 /var/apps', 'store')}
-        ${statCard('运行中', String(d.running), '个', '有端口或 socket 在监听', 'play')}
-      </div>
-      <div class="app-grid">
-        ${(d.apps || []).map((a) => `
-          <div class="app-card">
-            <img class="app-ico" src="${esc(a.icon || 'assets/logo.png')}" alt="" onerror="this.src='assets/logo.png'">
-            <div class="grow">
-              <div class="row between"><span class="app-t">${esc(a.title)}</span><span class="tiny muted">v${esc(a.version)}</span></div>
-              <div class="app-d">${esc(a.desc || '')}</div>
-              <div class="row between" style="margin-top:6px">
-                <span class="chip plain">${esc(a.maintainer || '未知作者')}</span>
-                <span class="tiny muted mono">${esc(a.name)}</span>
-              </div>
-            </div>
-          </div>`).join('')}
-      </div>
-    </div></div>`;
-};
+/* 应用商店：见 store.js（多软件源，应用市场 + 已安装） */
 
 /* ---------------- 系统清理 ---------------- */
 PAGES.cleanup = async (view) => {
