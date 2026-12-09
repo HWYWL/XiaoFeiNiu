@@ -1,31 +1,6 @@
 /* 飞牛面板 · 页面（续）：Docker / 应用 / 清理 / 空间 / 远程 / 设置 */
 'use strict';
 
-/* ---------------- 快捷桌面 ---------------- */
-PAGES.quickdesk = async (view) => {
-  const d = await api('/api/apps');
-  const ip = (S.data.home && S.data.home.net && S.data.home.net.ifaces[0] && S.data.home.net.ifaces[0].ip) || location.hostname;
-  view.innerHTML = pageHead('快捷桌面', '这台机器上所有能点开的应用入口', '') + `
-    <div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body">
-      <div class="tiny muted" style="margin-bottom:12px">飞牛桌面 http://${esc(ip)}:5666 · 共 ${d.total} 个应用，${d.running} 个已运行</div>
-      <div class="app-grid">
-        ${(d.apps || []).map((a) => `
-          <div class="app-card">
-            <img class="app-ico" src="${esc(a.icon || 'assets/logo.png')}" alt="${esc(a.title)}" onerror="this.src='assets/logo.png'">
-            <div class="grow">
-              <div class="row between"><span class="app-t">${esc(a.title)}</span>
-                <span class="chip ${a.running ? 'ok' : 'plain'}">${a.running ? '运行中' : '未运行'}</span></div>
-              <div class="app-d">${esc(a.desc || a.name)}</div>
-              <div class="row between" style="margin-top:6px">
-                <span class="tiny muted">v${esc(a.version || '—')}</span>
-                ${a.url ? `<a class="btn btn-sm" href="${esc(a.url)}" target="_blank" rel="noopener">打开 ${ico('external', 12)}</a>` : ''}
-              </div>
-            </div>
-          </div>`).join('')}
-      </div>
-    </div></div>`;
-};
-
 /* ---------------- 应用商店 ---------------- */
 PAGES.apps = async (view) => {
   const d = await api('/api/apps');
@@ -443,6 +418,9 @@ function modal(title, body) {
 
 /* ---------------- 启动 ---------------- */
 async function boot() {
+  // 飞牛桌面「在窗口内打开」的图标会把页面装进窗口：?open=<service> 时只渲染那个网页
+  const openSvc = new URLSearchParams(location.search).get('open');
+  if (openSvc) { await qdShowViewer(openSvc); return; }
   try {
     const s = await api('/api/settings');
     S.settings = s.settings;

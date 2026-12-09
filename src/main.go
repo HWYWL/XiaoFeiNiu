@@ -51,6 +51,13 @@ func main() {
 	startSvcSampler()
 	startHwSampler()
 	startDkSampler()
+	// 快捷桌面：飞牛卸载应用时会删掉 entry 里属于本应用的条目、也会清 ui/images，
+	// 启动后先按自己的清单把条目补回来，再把备份图标镜像回去
+	go func() {
+		time.Sleep(3 * time.Second)
+		qdReconcile()
+		qdRestoreIcons()
+	}()
 	startupCheckup()
 	// 预热：公网 IP 要串外网（最坏 7 秒），Docker 概览要跑 docker CLI（2~4 秒），
 	// 都放到后台，用户点开首页时不用等冷启动。
@@ -207,6 +214,19 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/docker/mirrors/sync", apiDkMirrorsSync)
 	h("/api/docker/updates/check", apiDkUpdatesCheck)
 	h("/api/docker/dirlist", apiDkDirList)
+
+	// 快捷桌面（飞牛桌面图标）
+	h("/api/docker/desktop", apiQdDesk)
+	h("/api/docker/desktop/toggle", apiQdToggle)
+	h("/api/docker/desktop/place", apiQdPlace)
+	h("/api/docker/desktop/ports", apiQdPorts)
+	h("/api/docker/desktop/icon", apiQdIcon)
+	h("/api/docker/desktop/icon/auto", apiQdIconAuto)
+	h("/api/docker/desktop/icon/path", apiQdIconPath)
+	h("/api/docker/desktop/icon/data", apiQdIconData)
+	h("/api/docker/desktop/dirlist", apiQdDirList)
+	h("/api/docker/icon", apiQdCtrIcon)
+	h("/api/docker/desktop/view", apiQdView)
 	h("/api/services", apiServices)
 	h("/api/services/act", apiSvcAct)
 	h("/api/network", apiNetwork)
