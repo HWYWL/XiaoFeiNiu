@@ -25,7 +25,7 @@ const ST = {
   keyword: '', category: 'all', appType: 'all', platform: 'all',
   view: 'grid', page: 1,
   detail: null,
-  installed: {}, installedApps: [], cliAvailable: true,
+  installed: {}, installedApps: [], cliAvailable: true, official: {},
   op: { running: false, id: '', pct: 0, msg: '', action: '', slug: '', name: '' },
   opResult: null,
   confirm: null,
@@ -51,6 +51,12 @@ function stIconErr(img) {
   img.replaceWith(ph);
 }
 window.stIconErr = stIconErr;
+
+// 官方应用中心装的应用：应用中心不允许本地 fpk 覆盖升级，只能去应用中心更新
+function stOfficial(a) {
+  const k = String(a.appname || a.slug || '').toLowerCase();
+  return !!(k && ST.official[k]);
+}
 
 function stStatus(a) {
   const key = String(a.appname || a.slug || '').toLowerCase();
@@ -98,6 +104,11 @@ async function stLoadInstalled() {
     ST.installedApps = d.installed || [];
     ST.installed = d.versions || {};
     ST.cliAvailable = d.available !== false;
+    const off = {};
+    ST.installedApps.forEach((a) => {
+      if (a.official) off[String(a.appname || '').toLowerCase()] = true;
+    });
+    ST.official = off;
   } catch (e) { /* 静默：已装信息拿不到不影响逛商店 */ }
 }
 
@@ -201,14 +212,19 @@ function stPaint() {
 }
 
 function stInstalledRows() {
-  const fromStore = ST.apps.filter((a) => stStatus(a) !== 'not_installed');
-  if (fromStore.length || !ST.installedApps.length) return fromStore;
-  // 源连不上时退回本机清单，别让「已安装」显示成 0
-  return ST.installedApps.map((a) => ({
-    slug: a.appname, appname: a.appname, display_name: a.display_name || a.appname,
-    version: a.version, fpk_version: a.version, description: a.status === 'running' ? '正在运行' : (a.status || '已安装'),
-    app_type: 'native', icon_url: '', service_port: a.service_port, __local: true,
-  }));
+  const rows = ST.apps.filter((a) => stStatus(a) !== 'not_installed');
+  // 软件源里没有、但本机确实装着的应用（自己 sideload 的、系统自带的），也要列出来
+  const seen = {};
+  rows.forEach((a) => { seen[String(a.appname || a.slug || '').toLowerCase()] = true; });
+  const extra = ST.installedApps
+    .filter((a) => !seen[String(a.appname || '').toLowerCase()])
+    .map((a) => ({
+      slug: a.appname, appname: a.appname, display_name: a.display_name || a.appname,
+      version: a.version, fpk_version: a.version,
+      description: a.status === 'running' ? '正在运行' : '已安装',
+      app_type: 'native', icon_url: '', service_port: a.service_port, __local: true,
+    }));
+  return rows.concat(extra);
 }
 
 function stPaintList() {
@@ -337,7 +353,9 @@ function stPaintInstalled() {
   const wrap = $('#stInstWrap');
   if (!wrap) return;
   const rows = stInstalledRows();
-  const upd = ST.apps.filter((a) => stStatus(a) === 'update');
+  const updAll = ST.apps.filter((a) => stStatus(a) === 'update');
+  const upd = updAll.filter((a) => !stOfficial(a));
+  const updOff = updAll.length - upd.length;
 
   if (bar) {
     bar.innerHTML = ST.op.running
@@ -356,14 +374,15 @@ function stPaintInstalled() {
   }
 
   wrap.innerHTML = `
-    ${upd.length ? `<div class="card-head"><span class="card-sub">有 ${upd.length} 个应用可更新</span>
-      <button class="btn btn-sm btn-primary" data-act="st-upgrade-all" ${ST.op.running ? 'disabled' : ''}>${ico('down', 13)}一键更新所有（${upd.length}）</button></div>` : ''}
+    ${upd.length || updOff ? `<div class="card-head"><span class="card-sub">${upd.length ? `有 ${upd.length} 个应用可更新` : '没有可一键更新的应用'}${updOff ? `<span class="store-off-note">，另有 ${updOff} 个官方应用要到应用中心更新</span>` : ''}</span>
+      ${upd.length ? `<button class="btn btn-sm btn-primary" data-act="st-upgrade-all" ${ST.op.running ? 'disabled' : ''}>${ico('down', 13)}一键更新所有（${upd.length}）</button>` : ''}</div>` : ''}
     ${ST.error && !ST.apps.length ? `<div class="hint store-local-hint">软件源暂时连不上（${esc(ST.error)}）。下面是本机已安装的应用，版本对比与更新检查要等源恢复。</div>` : ''}
     <div class="store-list">${rows.map(stInstRow).join('')}</div>`;
 }
 
 function stInstRow(a) {
   const st = stStatus(a);
+  const off = stOfficial(a);
   const badge = st === 'update' ? '<span class="store-status store-status-update">可更新</span>'
     : st === 'installed' ? '<span class="store-status store-status-installed">已安装</span>' : '';
   const src = stIconSrc(a);
@@ -375,11 +394,11 @@ function stInstRow(a) {
     ? (port === 443 || port === 8443 ? 'https://' : 'http://') + location.hostname + ':' + port + '/' : '';
   const res = ST.opResult && ST.opResult.slug === a.slug
     ? `<span class="store-opres ${ST.opResult.ok ? 'ok' : 'bad'}">${esc(ST.opResult.text)}<i class="store-opres-x" data-act="st-dismiss">×</i></span>` : '';
-  return `<div class="store-row" data-act="st-detail" data-slug="${esc(a.slug)}">
+  return `<div class="store-row" data-act="${a.__local ? 'st-noop' : 'st-detail'}" data-slug="${esc(a.slug)}">
       ${icon}
       <div class="store-row-main">
         <div class="store-row-name">${esc(a.display_name || a.appname)}
-          <span class="tag tag-plain">${stTypeLabel(a.app_type)}</span>${badge}
+          <span class="tag tag-plain">${stTypeLabel(a.app_type)}</span>${off ? '<span class="tag tag-official" title="由飞牛官方应用中心安装，升级要走应用中心">官方商店</span>' : ''}${badge}
           <span class="store-ver">v${esc(a.fpk_version || a.version || '')}</span></div>
         <div class="store-row-desc">${esc(a.description || '')}</div>
         <div class="store-row-meta">
@@ -393,7 +412,7 @@ function stInstRow(a) {
         ${res}
         ${href && !a.__local ? `<a class="btn btn-sm" href="${esc(href)}" target="_blank" rel="noopener" data-act="st-noop">打开</a>` : ''}
         ${st === 'update' ? `<button class="btn btn-sm btn-primary" data-act="st-upgrade" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>更新</button>` : ''}
-        ${ST.cliAvailable ? `<button class="btn btn-sm btn-danger" data-act="st-uninstall" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>卸载</button>` : ''}
+        ${ST.cliAvailable && !a.__local ? `<button class="btn btn-sm btn-danger" data-act="st-uninstall" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>卸载</button>` : ''}
       </div>
     </div>`;
 }
@@ -441,6 +460,7 @@ function stDetailHtml(a) {
       <div class="store-detail-row"><span class="store-detail-key">下载量</span><span>${a.download_count || 0}</span></div>
     </div>
     ${a.post_install_note ? `<div class="hint hint-warn">${esc(a.post_install_note)}</div>` : ''}
+    ${stOfficial(a) ? `<div class="hint hint-warn">这个应用是飞牛官方应用中心安装的。飞牛不允许用本地安装包覆盖升级，更新请到「应用中心 → 已安装」里操作。</div>` : ''}
     ${ST.op.running && ST.op.slug === a.slug ? `<div class="store-op-progress"><div class="progress"><i style="width:${Math.round(ST.op.pct)}%"></i></div>
       <div class="store-op-msg">${Math.round(ST.op.pct)}% · ${esc(ST.op.msg || '')}</div></div>` : ''}
     <div class="store-detail-actions">
@@ -516,13 +536,15 @@ function stSettingsHtml() {
 
 function stConfirmHtml() {
   const c = ST.confirm;
+  const body = esc(c.text).replace(/\n/g, '<br>');
+  const btns = c.tip
+    ? `<button class="btn btn-primary" data-act="st-confirm-no">${esc(c.ok || '知道了')}</button>`
+    : `<button class="btn" data-act="st-confirm-no">取消</button>
+      <button class="btn ${c.danger ? 'btn-danger' : 'btn-primary'}" data-act="st-confirm-yes">确定</button>`;
   return `<div class="mask" data-act="st-confirm-no"><div class="dialog" data-stop="1">
     <div class="dialog-title">${esc(c.title)}</div>
-    <div class="dialog-body">${esc(c.text)}</div>
-    <div class="dialog-btns">
-      <button class="btn" data-act="st-confirm-no">取消</button>
-      <button class="btn ${c.danger ? 'btn-danger' : 'btn-primary'}" data-act="st-confirm-yes">确定</button>
-    </div>
+    <div class="dialog-body">${body}</div>
+    <div class="dialog-btns">${btns}</div>
   </div></div>`;
 }
 
@@ -678,8 +700,15 @@ document.addEventListener('click', async (e) => {
   if (act === 'st-install' || act === 'st-uninstall' || act === 'st-upgrade') {
     const a = stFind(el.dataset.slug);
     if (!a) return;
-    const st = stStatus(a);
-    if (act === 'st-install') {
+    const isOff = stOfficial(a);
+    if (act === 'st-upgrade' && isOff) {
+      // 官方商店装的应用：应用中心一律拒绝本地包覆盖（10371），别让用户白等一场
+      ST.confirm = {
+        tip: true, ok: '知道了',
+        title: '这是官方商店的应用',
+        text: `「${a.display_name}」由飞牛官方应用中心安装，飞牛不允许用本地安装包覆盖升级，面板也装不了这个更新。\n请打开飞牛桌面 →「应用中心」→「已安装」，找到它再点更新。`,
+      };
+    } else if (act === 'st-install') {
       ST.confirm = { title: '安装应用', text: `将下载并安装「${a.display_name}」v${a.fpk_version || a.version}。首次安装约 1~3 分钟，期间请勿关闭页面。确认继续？`, danger: false, run: () => stRunOp('install', a) };
     } else if (act === 'st-upgrade') {
       ST.confirm = { title: '升级应用', text: `将把「${a.display_name}」原地升级到 v${a.fpk_version || a.version}（保留数据）。确认继续？`, danger: false, run: () => stRunOp('upgrade', a) };
@@ -690,8 +719,8 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (act === 'st-upgrade-all') {
-    const list = ST.apps.filter((a) => stStatus(a) === 'update');
-    if (!list.length) { toast('没有可更新的应用'); return; }
+    const list = ST.apps.filter((a) => stStatus(a) === 'update' && !stOfficial(a));
+    if (!list.length) { toast('没有可一键更新的应用'); return; }
     ST.confirm = {
       title: '一键更新', text: `将依次更新 ${list.length} 个应用，期间请勿关闭页面。确认继续？`, danger: false,
       run: async () => {

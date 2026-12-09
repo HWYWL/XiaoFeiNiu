@@ -4344,6 +4344,9 @@ body.qd-view-on .shell { display: none; }
 .tag-plain { background: var(--surface); color: var(--text-3); }
 .tag-brand { background: var(--brand-weak); color: var(--brand); }
 .tag-store-src { display: inline-flex; align-items: center; gap: 3px; background: var(--brand-weak); color: var(--brand); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 官方应用中心装的应用：标识 + 一键更新里的说明 */
+.tag-official { background: var(--surface); color: var(--text-2); border: 1px dashed var(--border); }
+.store-off-note { color: var(--text-3); }
 
 /* 安装/更新进度 */
 .progress { height: 5px; border-radius: 3px; background: #eef1f5; overflow: hidden; }

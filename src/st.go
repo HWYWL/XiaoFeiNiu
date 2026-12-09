@@ -584,10 +584,64 @@ func stShortErr(err error) string {
 
 /* ---------------- 已安装 ---------------- */
 
+// stOfficialApps 哪些应用是飞牛官方应用中心装的
+//
+// 官方商店装的应用在 appcenter 库里有 source_id，本地 fpk 装的是空串。
+// 应用中心对这些应用会回 10371（LocalAppNotAllowUpdate），不允许本地包覆盖，
+// 所以列表上要先把它们标出来，别让用户点了「更新」才发现得去应用中心。
+//
+// 查询走 su postgres + psql（root 下 peer 认证只对 postgres 用户成立），结果缓存 60 秒。
+var (
+	stOffMu   sync.Mutex
+	stOffData map[string]bool
+	stOffAt   time.Time
+)
+
+func stOfficialApps() map[string]bool {
+	stOffMu.Lock()
+	defer stOffMu.Unlock()
+	if stOffData != nil && time.Since(stOffAt) < 60*time.Second {
+		return stOffData
+	}
+	out := map[string]bool{}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "su", "postgres", "-c",
+		`psql -d appcenter -A -t -F '|' -c "select app_name, coalesce(source_id,'') from app"`)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	if b, err := cmd.Output(); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			parts := strings.Split(line, "|")
+			if len(parts) < 2 {
+				continue
+			}
+			if strings.TrimSpace(parts[1]) != "" {
+				out[strings.ToLower(strings.TrimSpace(parts[0]))] = true
+			}
+		}
+	}
+	stOffData = out
+	stOffAt = time.Now()
+	return out
+}
+
+func stIsOfficial(appname string) bool {
+	name := strings.ToLower(strings.TrimSpace(appname))
+	if name == "" {
+		return false
+	}
+	return stOfficialApps()[name]
+}
+
 func stInstalled() (map[string]string, []map[string]any) {
 	versions := map[string]string{}
 	list := []map[string]any{}
 	seen := map[string]bool{}
+	official := stOfficialApps()
 	for _, a := range installedApps() {
 		name := strings.ToLower(a.Name)
 		versions[name] = a.Version
@@ -598,6 +652,7 @@ func stInstalled() (map[string]string, []map[string]any) {
 		list = append(list, map[string]any{
 			"appname": a.Name, "display_name": a.Title, "version": a.Version,
 			"status": status, "service_port": atoiSafe(a.Port),
+			"official": official[name],
 		})
 		seen[name] = true
 	}
@@ -1142,6 +1197,11 @@ func stOpHandler(w http.ResponseWriter, r *http.Request, action string) {
 	}
 	if !stCLIAvailable() {
 		fail(w, errString("当前环境没有 appcenter-cli，无法在线安装"))
+		return
+	}
+	// 官方商店装的应用，应用中心会回 10371 拒绝本地包覆盖：提前拦下来，给出明确去处
+	if action == "upgrade" && (stIsOfficial(found.Appname) || stIsOfficial(found.Slug)) {
+		fail(w, errString("这是飞牛官方应用中心安装的应用，飞牛不允许用本地安装包覆盖升级；请打开「应用中心 → 已安装」找到它点更新"))
 		return
 	}
 	var j *StJob
