@@ -4741,6 +4741,8 @@ body.qd-view-on .shell { display: none; }
 .sp-tbl col.c-kind { width: 64px; }
 .sp-tbl col.c-time { width: 120px; }
 .sp-tbl col.c-dir { width: 32%; }
+.sp-tbl col.c-path { width: 34%; }
+.sp-tbl td.sp-path .p { color: var(--text-2); font-size: 12px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-tbl col.c-act { width: 64px; }
 .sp-dup-d { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .sp-dup-d .p { flex: 1 1 auto; min-width: 0; }

@@ -448,11 +448,13 @@ function sxDirMode() {
   const files = sxFilesIn(sxCurPath());
   const ftable = files.length ? `<div class="sp-files-h">这个目录里最大的文件（≥ 1 MB）</div>
     <table class="sp-tbl sp-ftbl sp-fix">
-      <colgroup><col><col class="c-kind"${SX.narrow ? ' style="display:none"' : ''}><col class="c-size"><col class="c-time"${SX.narrow ? ' style="display:none"' : ''}></colgroup>
-      <thead><tr><th>文件</th><th class="hide-s">类型</th><th class="num">大小</th><th class="num hide-s">修改时间</th></tr></thead>
+      <colgroup><col><col class="c-kind"${SX.narrow ? ' style="display:none"' : ''}><col class="c-path"${SX.narrow ? ' style="display:none"' : ''}><col class="c-size"><col class="c-time"${SX.narrow ? ' style="display:none"' : ''}></colgroup>
+      <thead><tr><th>文件</th><th class="hide-s">类型</th><th class="hide-s">路径</th><th class="num">大小</th><th class="num hide-s">修改时间</th></tr></thead>
       <tbody>${files.map((f) => `<tr>
-        <td><div class="sp-dname">${sxFileIcon(f.name, false, 12)}<div><span class="dn" title="${esc(f.path)}">${esc(f.name)}</span></div></div></td>
+        <td><div class="sp-dname">${sxFileIcon(f.name, false, 12)}<div><span class="dn" title="${esc(f.path)}">${esc(f.name)}</span>
+          ${SX.narrow ? `<span class="sp-orig" title="${esc(f.path)}">${esc(sxDirTail(sxDirOf(f.path)))}</span>` : ''}</div></div></td>
         <td class="hide-s sp-kind">${sxFkind(f.name).label}</td>
+        <td class="hide-s sp-path"><span class="p" title="${esc(f.path)}">${esc(f.path)}</span></td>
         <td class="num">${sxBytes(f.size)}</td>
         <td class="num hide-s" style="color:var(--text-3)">${esc(f.mtime || '—')}</td></tr>`).join('')}</tbody>
     </table>` : '';
@@ -509,11 +511,13 @@ function sxCatMode() {
   const tops = ((s && s.top_files) || []).slice(0, 4);
   const topTable = tops.length ? `<div class="sp-files-h">全卷最大的几个文件（≥ 100 MB）</div>
     <table class="sp-tbl sp-ftbl sp-fix">
-      <colgroup><col><col class="c-kind"${SX.narrow ? ' style="display:none"' : ''}><col class="c-size"><col class="c-time"${SX.narrow ? ' style="display:none"' : ''}></colgroup>
-      <thead><tr><th>文件</th><th class="hide-s">类型</th><th class="num">大小</th><th class="num hide-s">修改时间</th></tr></thead>
+      <colgroup><col><col class="c-kind"${SX.narrow ? ' style="display:none"' : ''}><col class="c-path"${SX.narrow ? ' style="display:none"' : ''}><col class="c-size"><col class="c-time"${SX.narrow ? ' style="display:none"' : ''}></colgroup>
+      <thead><tr><th>文件</th><th class="hide-s">类型</th><th class="hide-s">路径</th><th class="num">大小</th><th class="num hide-s">修改时间</th></tr></thead>
       <tbody>${tops.map((f) => `<tr>
-        <td><div class="sp-dname">${sxFileIcon(f.name, false, 12)}<div><span class="dn" title="${esc(f.path)}">${esc(f.name)}</span></div></div></td>
+        <td><div class="sp-dname">${sxFileIcon(f.name, false, 12)}<div><span class="dn" title="${esc(f.path)}">${esc(f.name)}</span>
+          ${SX.narrow ? `<span class="sp-orig" title="${esc(f.path)}">${esc(sxDirTail(sxDirOf(f.path)))}</span>` : ''}</div></div></td>
         <td class="hide-s sp-kind">${sxFkind(f.name).label}</td>
+        <td class="hide-s sp-path"><span class="p" title="${esc(f.path)}">${esc(f.path)}</span></td>
         <td class="num">${sxBytes(f.size)}</td>
         <td class="num hide-s" style="color:var(--text-3)">${esc(f.mtime || '—')}</td></tr>`).join('')}</tbody>
     </table>` : '<div class="empty" style="padding:14px">没有 100 MB 以上的文件</div>';
