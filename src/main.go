@@ -138,6 +138,7 @@ func registerAPI(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"ok": true, "app": "xiaofeiniu", "version": version, "build": buildNum, "time": time.Now().Unix()})
 	})
 	h("/api/overview", apiOverview)
+	h("/api/screen", apiScreen)
 	h("/api/checkup", apiCheckup)
 	h("/api/checkup/run", apiCheckupRun)
 	h("/api/hardware", apiHardware)

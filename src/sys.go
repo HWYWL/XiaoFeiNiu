@@ -21,6 +21,10 @@ type Sample struct {
 	Tx   float64 `json:"tx"`
 	Load float64 `json:"load"`
 	Temp float64 `json:"temp"`
+	// 大屏六张指标卡要的历史：连接数、外部连接数、体检分
+	Conns  int `json:"conns"`
+	Ext    int `json:"ext"`
+	Health int `json:"health"`
 }
 
 var (
@@ -96,6 +100,12 @@ func startSampler() {
 			s.Tx = tx / 2
 			s.Load = loadAvg1()
 			s.Temp = maxTemp()
+			s.Conns, s.Ext = tcpEstablished()
+			checkMu.RLock()
+			if lastCheck != nil {
+				s.Health = lastCheck.Score
+			}
+			checkMu.RUnlock()
 			histMu.Lock()
 			hist = append(hist, s)
 			if len(hist) > 90 {

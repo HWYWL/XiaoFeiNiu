@@ -230,7 +230,18 @@ func establishedConns() []Conn {
 		if len(f) < 4 {
 			continue
 		}
-		rows = append(rows, Conn{State: f[0], Local: f[2], Remote: f[3]})
+		// ss 在 established 状态下不打印 State 列：f[0]/f[1] 是 Recv-Q/Send-Q，
+		// 进程名在行尾的 users:(("nginx",pid=1,fd=3)) 里，之前整段被丢掉了
+		proc := ""
+		if i := strings.Index(line, "users:(("); i >= 0 {
+			if j := strings.Index(line[i:], "\""); j > 0 {
+				rest := line[i+j+1:]
+				if k := strings.Index(rest, "\""); k > 0 {
+					proc = rest[:k]
+				}
+			}
+		}
+		rows = append(rows, Conn{State: "ESTABLISHED", Local: f[2], Remote: f[3], Proc: proc})
 	}
 	return rows
 }
