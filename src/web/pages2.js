@@ -12,6 +12,7 @@
 /* ---------------- 关于 ---------------- */
 /* 更新记录：新版本往数组头部加，页面只展示前 6 条，其余折叠 */
 const AB_LOG = [
+  ['1.10.0', '2026-12-10', '监控大屏重做：深色全屏大盘——主机信息与时钟、CPU/内存/存储/网络四张指标卡、CPU·内存与网络吞吐双趋势图、吃资源的程序 / Docker / 网卡三块明细，3 秒刷新、点一下全屏，离开页面自动停'],
   ['1.9.1', '2026-12-10', '修复硬盘与存储页一直卡在「正在读取硬盘信息…」：页面脚本里两个同名函数被应用中心脚本覆盖，导致数据取到了但画面不刷新；打包流程加入前端全局重名检查，避免同类问题再出现'],
   ['1.9.0', '2026-12-10', '动效：切页整体淡入上浮、卡片与数据块按顺序轻微错开、表格行淡入、弹窗缩放、骨架改成流光；按钮/磁贴/页签/输入框统一悬停与按压反馈，并尊重系统「减少动态效果」；首页轮询恢复 5 秒（标签页切后台仍自动跳过）'],
   ['1.8.0', '2026-12-10', '性能：首页总览响应从约 1 秒降到 10 毫秒内（结果缓存 + 后台重建 + 采集摊分），静态资源启用 gzip 与 ETag（首屏 891KB → 251KB），Docker / 空间分析 / 硬件脚本进页面再加载，各页轮询统一并在标签页切后台时暂停；检查更新改查 GitHub Releases'],
@@ -500,75 +501,3 @@ async function boot() {
    表现为「页面不存在」——而且是随机出现。 */
 if (document.readyState === 'complete') boot();
 else window.addEventListener('load', boot);
-
-/* ---------------- 监控大屏 ---------------- */
-PAGES.screen = async (view) => {
-  // 大屏密码：设置页里填了密码就先验一次（通过后 30 天免输，服务端 cookie）
-  const st = await api('/api/screen/state').catch(() => ({ need_pass: false }));
-  if (st.need_pass) {
-    document.body.classList.remove('on-screen');
-    view.innerHTML = `<div class="screen-lock">
-      <div class="screen-lock-box">
-        <div class="screen-lock-t">${ico('monitor', 22)}监控大屏</div>
-        <div class="screen-lock-s">这个页面设了访问密码</div>
-        <input class="inp" id="scrPass" type="password" placeholder="输入访问密码" autocomplete="current-password">
-        <button class="btn btn-primary" id="scrGo" style="width:100%;margin-top:10px">进入</button>
-        <div class="screen-lock-e" id="scrErr"></div>
-      </div></div>`;
-    const go = async () => {
-      const pass = ($('#scrPass') || {}).value || '';
-      try {
-        await api('/api/screen/auth', { method: 'POST', body: JSON.stringify({ pass }) });
-        render();
-      } catch (e) {
-        const el = $('#scrErr');
-        if (el) el.textContent = e.message;
-      }
-    };
-    $('#scrGo').onclick = go;
-    $('#scrPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-    return;
-  }
-  const draw = (d) => {
-    const mem = d.mem, cpu = d.cpu;
-    const disks = (d.disks || []).filter((x) => x.mount !== '/boot');
-    const worst = disks.slice().sort((a, b) => b.percent - a.percent)[0] || { percent: 0, mount: '—', used: 0, total: 0 };
-    const hist = (d.history || []).slice(-40);
-    const maxv = Math.max(1, ...hist.map((x) => x.cpu));
-    document.body.classList.add('on-screen');
-    view.innerHTML = `
-      <div class="screen">
-        <div class="screen-h"><b>${esc(d.host.hostname)}</b><span>${esc(d.host.os)} · 内核 ${esc(d.host.kernel)} · 已运行 ${esc(d.host.uptime)}</span>
-          <span style="margin-left:auto">${new Date().toLocaleTimeString('zh-CN')}</span></div>
-        <div class="screen-grid">
-          <div class="screen-cell"><div class="screen-k">CPU 占用</div>
-            <div class="screen-v">${cpu.percent.toFixed(1)}<small>%</small></div>
-            <div class="screen-bar"><i style="width:${clamp(cpu.percent, 0, 100)}%"></i></div>
-            <div class="screen-f">${esc(cpu.model || '')} · ${cpu.cores} 核 · 负载 ${(d.load || [0])[0]}</div></div>
-          <div class="screen-cell"><div class="screen-k">内存</div>
-            <div class="screen-v">${mem.percent.toFixed(1)}<small>%</small></div>
-            <div class="screen-bar"><i style="width:${clamp(mem.percent, 0, 100)}%"></i></div>
-            <div class="screen-f">${fmtBytes(mem.used)} / ${fmtBytes(mem.total)}</div></div>
-          <div class="screen-cell"><div class="screen-k">存储 ${esc(worst.mount)}</div>
-            <div class="screen-v">${worst.percent.toFixed(0)}<small>%</small></div>
-            <div class="screen-bar"><i style="width:${clamp(worst.percent, 0, 100)}%"></i></div>
-            <div class="screen-f">${fmtBytes(worst.used)} / ${fmtBytes(worst.total)}</div></div>
-          <div class="screen-cell"><div class="screen-k">网络</div>
-            <div class="screen-v">${fmtBytes(d.net.rx).replace(' ', '')}<small>/s</small></div>
-            <div class="screen-f">上行 ${fmtRate(d.net.tx)} · 温度 ${(d.temp || 0).toFixed(1)}℃</div>
-            <div class="screen-f">Docker ${(d.docker || {}).running || 0}/${(d.docker || {}).total || 0} 容器运行中</div></div>
-        </div>
-        <div class="screen-cell" style="flex:1 1 auto;min-height:0">
-          <div class="screen-k">CPU 趋势（最近 80 秒）</div>
-          <div class="screen-line">${hist.map((h) => `<i style="height:${Math.max(2, (h.cpu / maxv) * 100)}%"></i>`).join('')}</div>
-        </div>
-      </div>`;
-  };
-  await draw(await api('/api/overview'));
-  pollStart('screen', 3000, async () => {
-    if (view.dataset.page !== 'screen') return;
-    const d = await api('/api/overview').catch(() => null);
-    if (!d || view.dataset.page !== 'screen') return;
-    draw(d);
-  });
-};

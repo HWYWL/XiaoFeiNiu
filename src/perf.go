@@ -4,6 +4,7 @@ package main
 // 之前前端 966KB 的 JS/CSS 是明文传的，走内网穿透时尤其慢。
 
 import (
+	"crypto/sha1"
 	"bytes"
 	"compress/gzip"
 	"fmt"
@@ -99,24 +100,24 @@ func spaHandler(static fs.FS) http.Handler {
 		if ctype == "" {
 			ctype = "application/octet-stream"
 		}
-		etag := fmt.Sprintf(`"%x-%x"`, st.ModTime().UnixNano(), st.Size())
+		raw, err := io.ReadAll(f)
+		if err != nil {
+			http.Error(w, "read failed", 500)
+			return
+		}
+		// ETag 必须跟着内容走：资源是 go:embed 打进来的，嵌入文件的修改时间恒为零，
+		// 原来拿「时间+大小」做指纹，改了几行字但大小没变时浏览器会一直用旧缓存
+		// （踩过一次：大屏样式改了，页面上还是旧的）。
+		sum := sha1.Sum(raw)
+		etag := fmt.Sprintf(`"%x"`, sum[:8])
 		h := w.Header()
 		h.Set("Content-Type", ctype)
 		h.Set("ETag", etag)
 		h.Set("Vary", "Accept-Encoding")
-		if strings.HasPrefix(p, "assets/") {
-			h.Set("Cache-Control", "public, max-age=86400")
-		} else {
-			h.Set("Cache-Control", "no-cache")
-		}
+		// 每次都回来问一句，没变就 304；压缩体与内容都在内存里，代价很小
+		h.Set("Cache-Control", "no-cache")
 		if inm := r.Header.Get("If-None-Match"); inm != "" && inm == etag {
 			w.WriteHeader(http.StatusNotModified)
-			return
-		}
-
-		raw, err := io.ReadAll(f)
-		if err != nil {
-			http.Error(w, "read failed", 500)
 			return
 		}
 
