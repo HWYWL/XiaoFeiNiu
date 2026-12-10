@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# 飞牛面板 xiaofeiniu —— fnOS 应用启动脚本
+# 小肥牛面板 xiaofeiniu —— fnOS 应用启动脚本
 # start / stop / status 三态，由飞牛应用中心调用。
 
 LOG_FILE="${TRIM_PKGVAR}/info.log"

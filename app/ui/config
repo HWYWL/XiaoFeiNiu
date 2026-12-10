@@ -1,7 +1,7 @@
 {
   ".url": {
     "com.yi.xiaofeiniu.Application": {
-      "title": "飞牛面板",
+      "title": "小肥牛面板",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
       "protocol": "",
