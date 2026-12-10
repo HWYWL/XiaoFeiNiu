@@ -1,5 +1,5 @@
 appname               = com.yi.xiaofeiniu
-version               = 1.11.4
+version               = 1.11.5
 display_name          = 小肥牛面板
 desc                  = 小肥牛面板（XiaoFeiNiu Panel）是飞牛 fnOS 上的一站式系统管家：首页总览、一键体检、威胁防护、网络连接与网络工具、服务进程、通知中心、硬盘存储、硬件信息、Docker、快捷桌面、应用商店、系统清理、空间分析、访问总览与内网穿透，全部数据取自本机，不外传。
 platform              = all
@@ -14,4 +14,4 @@ service_port          = 38090
 checkport             = true
 ctl_stop              = true
 os_min_version        = 1.1.3100
-changelog             = 手机端底部导航改为悬浮胶囊样式：圆角玻璃条浮在内容之上、页面可从头滚到尾，选中项用蓝色图标加蓝字，最深一档留出安全区避开 iPhone 横条；「更多」换成宫格图标。桌面端布局不受影响。
+changelog             = 修好检查更新不走代理的问题。设置里的「联网代理」此前只对软件源生效，检查 GitHub 新版本仍是直连，开了代理但出网必须过代理的环境会一直报检查失败；现在更新检查也按这个设置走，与设置页写的「AI 助手、检查应用更新、拉取镜像」保持一致。
