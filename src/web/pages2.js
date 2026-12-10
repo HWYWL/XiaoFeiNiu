@@ -12,6 +12,7 @@
 /* ---------------- 关于 ---------------- */
 /* 更新记录：新版本往数组头部加，页面只展示前 6 条，其余折叠 */
 const AB_LOG = [
+  ['1.11.6', '2026-12-10', '检查更新不再被 GitHub 限流卡住：GitHub 对未登录的接口调用按出口 IP 限流每小时 60 次，同网共用出口或连点几次就返回 403，界面只显示「连不上 GitHub」。现在主通道被限流时自动改走 Releases 订阅页（普通网页，不吃限流额度），照样比对出版本；两条都不通才提示暂时无法比对，并去掉绕去软件源那步无意义的重试'],
   ['1.11.5', '2026-12-10', '修好检查更新不走代理：设置里打开「联网代理」后，检查 GitHub 新版本原先仍是直连，在必须过代理才能出网的环境里会一直提示检查失败；现在这条通道也按设置里的代理走，与软件源、AI 助手保持一致'],
   ['1.11.4', '2026-12-10', '手机端底部导航改成悬浮胶囊：不再是贴着屏幕底边的通栏，而是一条圆角玻璃条浮在内容之上——背景半透明加 22px 模糊，细亮边配柔和投影，两侧各让出 10px；页面因此能从顶端一直滚到底，最后一屏不再被通栏切掉。选中项只把图标和文字变成蓝色、图标略加粗，不铺底色块；「更多」换成四宫格图标，五个条目视觉重量对齐。底栏离屏幕底边 8px 并留安全区，避开 iPhone 的横条。桌面端底栏照旧隐藏。'],
   ['1.11.3', '2026-12-10', '手机端新增「更多」入口：底部导航第 5 项，点开是自下而上的抽屉，按分组列出全部 19 个页面并高亮当前页，支持点遮罩、Esc、下拉三种关闭；手机端首页健康卡三条提示不再压成省略号，改为换行完整显示，底栏与内容区补安全区内边距'],
@@ -256,23 +257,10 @@ document.addEventListener('click', async (e) => {
           abNote('ok', '已是最新版本 v' + esc(cur) + '（GitHub 最新 v' + esc(up.latest) + '）');
         }
       } else {
-        // GitHub 连不上（内网 / 被墙）：退回软件源比对
-        const res = await api('/api/appstore/list?refresh=1');
-        const apps = (res.catalog && res.catalog.apps) || [];
-        const self = apps.find((a) => /xiaofeiniu/i.test(String(a.slug || '') + ' ' + String(a.appname || '')));
+        // 两条通道都没通（断网 / 被墙 / 代理不可用）：第三方包不会进软件源，比对没意义，直接给 Releases
         const why = (up && up.error) ? up.error : 'GitHub 不可达';
-        if (!self) {
-          abNote('info', '连不上 GitHub（' + esc(why) + '），软件源也没有收录小肥牛面板，没法在线比对版本；' +
-            '新版本都在 <a href="https://github.com/HWYWL/XiaoFeiNiu/releases" target="_blank" rel="noopener">Releases</a>。');
-        } else {
-          const rv = self.fpk_version || self.version || '';
-          if (abVerCmp(rv, cur) > 0) {
-            abNote('warn', '发现新版本 v' + esc(rv) + '，当前 v' + esc(cur) +
-              ' <button class="btn btn-sm" style="margin-left:8px" data-act="nav" data-page="store">去应用商店</button>');
-          } else {
-            abNote('ok', '已是最新版本 v' + esc(cur) + '（软件源最高 v' + esc(rv) + '）');
-          }
-        }
+        abNote('info', '暂时没法在线比对版本（' + esc(why) + '）。不影响本地使用，' +
+          '新版本都在 <a href="https://github.com/HWYWL/XiaoFeiNiu/releases" target="_blank" rel="noopener">Releases</a>。');
       }
     } catch (err) {
       abNote('err', '检查更新失败：' + esc(err.message) + '。不影响本地使用，也可以直接看' +
