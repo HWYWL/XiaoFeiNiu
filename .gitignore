@@ -5,3 +5,9 @@ scripts/_patch*.py
 # 临时
 *.log
 .DS_Store
+
+# 开发者签名材料：私钥进仓库等于泄露证书，证书本体也只留本地
+*.key
+*.crt
+*.csr
+*.p12
