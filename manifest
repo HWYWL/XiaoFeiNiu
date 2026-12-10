@@ -1,5 +1,5 @@
 appname               = com.yi.xiaofeiniu
-version               = 1.11.3
+version               = 1.11.4
 display_name          = 小肥牛面板
 desc                  = 小肥牛面板（XiaoFeiNiu Panel）是飞牛 fnOS 上的一站式系统管家：首页总览、一键体检、威胁防护、网络连接与网络工具、服务进程、通知中心、硬盘存储、硬件信息、Docker、快捷桌面、应用商店、系统清理、空间分析、访问总览与内网穿透，全部数据取自本机，不外传。
 platform              = all
@@ -14,4 +14,4 @@ service_port          = 38090
 checkport             = true
 ctl_stop              = true
 os_min_version        = 1.1.3100
-changelog             = 手机端新增「更多」入口：底部导航第 5 项，点开按分组列出全部页面并高亮当前页，支持点遮罩、Esc、下拉三种关闭；手机端首页健康卡三条提示改为换行完整显示，底栏与内容区避开 iPhone 底部横条。
+changelog             = 手机端底部导航改为悬浮胶囊样式：圆角玻璃条浮在内容之上、页面可从头滚到尾，选中项用蓝色图标加蓝字，最深一档留出安全区避开 iPhone 横条；「更多」换成宫格图标。桌面端布局不受影响。

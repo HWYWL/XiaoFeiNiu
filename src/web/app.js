@@ -203,7 +203,7 @@ function renderNav() {
   const inMainTab = MAIN_TAB.some(([id]) => id === S.page);
   $('#mtab').innerHTML = MAIN_TAB
     .map(([id, name, ic]) => `<a class="${S.page === id ? 'active' : ''}" data-act="nav" data-page="${id}">${ico(ic, 18)}<span>${name}</span></a>`).join('') +
-    `<a class="${inMainTab ? '' : 'active'}" data-act="more" role="button" aria-expanded="${sheetOpen}" aria-label="全部功能">${ico('dots', 18)}<span>更多</span></a>`;
+    `<a class="${inMainTab ? '' : 'active'}" data-act="more" role="button" aria-expanded="${sheetOpen}" aria-label="全部功能">${ico('grid', 18)}<span>更多</span></a>`;
 }
 
 /* ---------------- 全部功能（底部抽屉） ----------------
