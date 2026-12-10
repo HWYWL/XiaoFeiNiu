@@ -1,5 +1,5 @@
 appname               = com.yi.xiaofeiniu
-version               = 1.11.1
+version               = 1.11.2
 display_name          = 小肥牛面板
 desc                  = 小肥牛面板（XiaoFeiNiu Panel）是飞牛 fnOS 上的一站式系统管家：首页总览、一键体检、威胁防护、网络连接与网络工具、服务进程、通知中心、硬盘存储、硬件信息、Docker、快捷桌面、应用商店、系统清理、空间分析、访问总览与内网穿透，全部数据取自本机，不外传。
 platform              = all
@@ -14,4 +14,4 @@ service_port          = 38090
 checkport             = true
 ctl_stop              = true
 os_min_version        = 1.1.3100
-changelog             = 界面视觉全面更新：层次更清晰、配色统一；监控大屏按六卡+地图+双环版式重做；修复硬盘页一直显示「正在读取硬盘信息」。
+changelog             = 上架飞牛 fnOS 应用商店：安装包以开发者证书签名，补齐应用清单字段，打包前自动校验图标尺寸、入口与运行时依赖；功能与 1.11.1 一致。
