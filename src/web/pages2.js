@@ -12,6 +12,7 @@
 /* ---------------- 关于 ---------------- */
 /* 更新记录：新版本往数组头部加，页面只展示前 6 条，其余折叠 */
 const AB_LOG = [
+  ['1.8.0', '2026-12-10', '性能：首页总览响应从约 1 秒降到 10 毫秒内（结果缓存 + 后台重建 + 采集摊分），静态资源启用 gzip 与 ETag（首屏 891KB → 251KB），Docker / 空间分析 / 硬件脚本进页面再加载，各页轮询统一并在标签页切后台时暂停；检查更新改查 GitHub Releases'],
   ['1.7.1', '2026-12-10', '改名小肥牛面板：应用显示名、桌面图标与窗口标题、页头品牌、关于页全部统一；关于页新增开源项目地址入口；安装包改名为 XiaoFeiNiu.fpk'],
   ['1.7.0', '2026-12-09', '公网直连与内网穿透：三页签（域名解析 / 证书 / 反向代理）与 FRP / Cloudflared 双页签，证书导出、公网 IP 立即探测、配置与日志真实读取'],
   ['1.6.0', '2026-12-09', '关于产品：重做页面——版本概览、运行环境、完整更新记录与隐私说明，新增检查更新 / 复制信息 / 诊断包'],
@@ -231,27 +232,42 @@ document.addEventListener('click', async (e) => {
     const btn = $('#abCheck');
     const old = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.innerHTML = ico('refresh', 13) + '检查中…'; }
-    abNote('warn', '正在向软件源确认最新版本…');
+    abNote('warn', '正在向 GitHub Releases 确认最新版本…');
+    const cur = AB.d.version;
     try {
-      const res = await api('/api/appstore/list?refresh=1');
-      const apps = (res.catalog && res.catalog.apps) || [];
-      const self = apps.find((a) => /xiaofeiniu/i.test(String(a.slug || '') + ' ' + String(a.appname || '')));
-      const cur = AB.d.version;
-      if (!self) {
-        // 面板不在软件源里，只能如实说明，别硬说"已是最新"
-        abNote('info', '当前 v' + esc(cur) + '。软件源没有收录小肥牛面板，没法在线比对版本；新版本发布在' +
-          '<a href="https://github.com/HWYWL/XiaoFeiNiu/releases" target="_blank" rel="noopener">项目主页</a>，安装包也是从那里下载。');
-      } else {
-        const rv = self.fpk_version || self.version || '';
-        if (abVerCmp(rv, cur) > 0) {
-          abNote('warn', '发现新版本 v' + esc(rv) + '，当前 v' + esc(cur) +
-            ' <button class="btn btn-sm" style="margin-left:8px" data-act="nav" data-page="store">去应用商店</button>');
+      // 首选 GitHub Releases：软件源收录不了第三方包，只有 Releases 才知道真实最新版
+      const up = await api('/api/update/check').catch(() => null);
+      if (up && up.ok) {
+        const rel = esc(up.url || 'https://github.com/HWYWL/XiaoFeiNiu/releases');
+        if (up.newer) {
+          abNote('warn', '发现新版本 v' + esc(up.latest) + '（当前 v' + esc(cur) + '，' +
+            esc(up.published || '') + ' 发布）' +
+            `<a class="btn btn-sm" style="margin-left:8px" href="${rel}" target="_blank" rel="noopener">去下载</a>`);
         } else {
-          abNote('ok', '已是最新版本 v' + esc(cur) + '（软件源最高 v' + esc(rv) + '）');
+          abNote('ok', '已是最新版本 v' + esc(cur) + '（GitHub 最新 v' + esc(up.latest) + '）');
+        }
+      } else {
+        // GitHub 连不上（内网 / 被墙）：退回软件源比对
+        const res = await api('/api/appstore/list?refresh=1');
+        const apps = (res.catalog && res.catalog.apps) || [];
+        const self = apps.find((a) => /xiaofeiniu/i.test(String(a.slug || '') + ' ' + String(a.appname || '')));
+        const why = (up && up.error) ? up.error : 'GitHub 不可达';
+        if (!self) {
+          abNote('info', '连不上 GitHub（' + esc(why) + '），软件源也没有收录小肥牛面板，没法在线比对版本；' +
+            '新版本都在 <a href="https://github.com/HWYWL/XiaoFeiNiu/releases" target="_blank" rel="noopener">Releases</a>。');
+        } else {
+          const rv = self.fpk_version || self.version || '';
+          if (abVerCmp(rv, cur) > 0) {
+            abNote('warn', '发现新版本 v' + esc(rv) + '，当前 v' + esc(cur) +
+              ' <button class="btn btn-sm" style="margin-left:8px" data-act="nav" data-page="store">去应用商店</button>');
+          } else {
+            abNote('ok', '已是最新版本 v' + esc(cur) + '（软件源最高 v' + esc(rv) + '）');
+          }
         }
       }
     } catch (err) {
-      abNote('err', '检查更新失败：' + esc(err.message) + '。软件源可能暂时不可达，不影响本地使用。');
+      abNote('err', '检查更新失败：' + esc(err.message) + '。不影响本地使用，也可以直接看' +
+        '<a href="https://github.com/HWYWL/XiaoFeiNiu/releases" target="_blank" rel="noopener">Releases</a>');
     } finally {
       AB.checking = false;
       if (btn) { btn.disabled = false; btn.innerHTML = old; }
@@ -469,9 +485,9 @@ async function boot() {
   S.page = pageFromHash();
   renderNav();
   render();
-  setInterval(() => {
+  pollStart('home-events', 30000, () => {
     if (S.page === 'home') loadHomeEvents().catch(() => {});
-  }, 30000);
+  });
 }
 
 /* 必须等所有 <script> 都执行完再首屏渲染：boot 里有 await，
@@ -544,10 +560,10 @@ PAGES.screen = async (view) => {
       </div>`;
   };
   await draw(await api('/api/overview'));
-  S.timer = setInterval(async () => {
+  pollStart('screen', 3000, async () => {
     if (view.dataset.page !== 'screen') return;
     const d = await api('/api/overview').catch(() => null);
     if (!d || view.dataset.page !== 'screen') return;
     draw(d);
-  }, 3000);
+  });
 };

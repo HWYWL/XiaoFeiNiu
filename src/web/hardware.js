@@ -101,16 +101,15 @@ PAGES.hardware = async (view) => {
   if (hw.tab === 'kernel') await hwLoadKlog();
 
   // 温度 / 使用率是秒级数据，5 秒刷一次实时读数
-  clearInterval(S.hwLiveTimer);
-  S.hwLiveTimer = setInterval(async () => {
-    if (S.page !== 'hardware') { clearInterval(S.hwLiveTimer); return; }
+  pollStart('hardware', 5000, async () => {
+    if (S.page !== 'hardware') { pollStop('hardware'); return; }
     try {
       const d = await api('/api/hardware/live');
       hw.live = d;
       hwPaintLiveOnly();
       if (hw.tab === 'stress' && hw.stress.data && hw.stress.data.state === 'running') await hwLoadStress(true);
     } catch (e) { /* 忽略单次失败 */ }
-  }, 5000);
+  });
 };
 
 async function hwLoad() {

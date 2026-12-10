@@ -28,6 +28,14 @@ var (
 	hist     []Sample
 	prevStat cpuStat
 	prevNet  map[string]netCounters
+
+	// 进程 CPU 占比不自己在请求里取样：借后台采样器的两帧差值算，
+	// 这样 /api/overview 不用为了 220ms 的窗口把请求挂住。
+	procRateMu   sync.RWMutex
+	procRate     map[int]float64
+	procRateAt   time.Time
+	procSnapPrev map[int]uint64
+	procSnapTot  uint64
 )
 
 type cpuStat struct{ total, idle uint64 }
@@ -44,6 +52,29 @@ func startSampler() {
 			cur := readCPUStat()
 			s.CPU = cpuPercent(prevStat, cur)
 			prevStat = cur
+
+			// 顺带把进程 jiffies 也采一帧，供 topProcs 算占比（不阻塞任何请求）
+			snap := readProcJiffies()
+			procRateMu.Lock()
+			if procSnapPrev != nil && cur.total > procSnapTot {
+				dtotal := float64(cur.total - procSnapTot)
+				rates := make(map[int]float64, len(snap))
+				for pid, j := range snap {
+					if j0, okp := procSnapPrev[pid]; okp && j >= j0 {
+						v := float64(j-j0) / dtotal * 100
+						if v > 100 {
+							v = 100
+						}
+						rates[pid] = round2(v)
+					}
+				}
+				procRate = rates
+				procRateAt = time.Now()
+			}
+			procSnapPrev = snap
+			procSnapTot = cur.total
+			procRateMu.Unlock()
+
 			mi := readMemInfo()
 			if mi.Total > 0 {
 				s.Mem = round2(float64(mi.Used) / float64(mi.Total) * 100)
@@ -340,16 +371,39 @@ type ProcRow struct {
 	Start   uint64  `json:"start_tick"`
 }
 
-// topProcs 用两次 /proc/stat 的差值计算进程 CPU 占比（近似 top 口径）
+// procRates 取后台采样器算好的进程 CPU 占比（两帧 /proc 差值），缓存新鲜才用
+func procRates() (map[int]float64, bool) {
+	procRateMu.RLock()
+	defer procRateMu.RUnlock()
+	if procRate == nil || time.Since(procRateAt) > 12*time.Second {
+		return nil, false
+	}
+	return procRate, true
+}
+
+// topProcs 算进程 CPU 占比（近似 top 口径）：正常情况下直接用采样器那一帧，
+// 采样器还没跑起来时才退化成自己取一个短窗口。
 func topProcs(limit int) []ProcRow {
-	total1 := readCPUStat().total
-	snap1 := readProcJiffies()
-	time.Sleep(220 * time.Millisecond)
-	total2 := readCPUStat().total
-	snap2 := readProcJiffies()
-	dtotal := float64(total2 - total1)
-	if dtotal <= 0 {
-		dtotal = 0
+	rates, okRate := procRates()
+	if !okRate {
+		total1 := readCPUStat().total
+		snap1 := readProcJiffies()
+		time.Sleep(120 * time.Millisecond)
+		total2 := readCPUStat().total
+		snap2 := readProcJiffies()
+		dtotal := float64(total2 - total1)
+		rates = make(map[int]float64, len(snap1))
+		if dtotal > 0 {
+			for pid, j1 := range snap1 {
+				if j2, ok2 := snap2[pid]; ok2 && j2 >= j1 {
+					v := float64(j2-j1) / dtotal * 100
+					if v > 100 {
+						v = 100
+					}
+					rates[pid] = round2(v)
+				}
+			}
+		}
 	}
 	mem := readMemInfo()
 	rows := make([]ProcRow, 0, 64)
@@ -406,13 +460,8 @@ func topProcs(limit int) []ProcRow {
 				}
 			}
 		}
-		if j1, okp := snap1[pid]; okp && dtotal > 0 {
-			if j2, ok2 := snap2[pid]; ok2 && j2 >= j1 {
-				p.CPU = round2(float64(j2-j1) / dtotal * 100)
-				if p.CPU > 100 {
-					p.CPU = 100
-				}
-			}
+		if v, okp := rates[pid]; okp {
+			p.CPU = v
 		}
 		if mem.Total > 0 {
 			p.MemPct = round2(float64(p.MemRSS) / float64(mem.Total) * 100)
@@ -555,7 +604,72 @@ type KVExtra struct {
 	State string `json:"state"`
 }
 
+// 首页总览一次组装要读 /proc、跑 ss、翻证书与转发配置，几百毫秒量级；
+// 前端每几秒刷一次，所以在服务端留一份「先给旧的、后台重建」的缓存。
+var (
+	ovMu   sync.Mutex
+	ovVal  *OverviewResp
+	ovAt   time.Time
+	ovBusy bool
+)
+
+var ovTTL = 4 * time.Second
+
 func apiOverview(w http.ResponseWriter, r *http.Request) {
+	ok(w, overviewGet())
+}
+
+func overviewGet() OverviewResp {
+	ovMu.Lock()
+	if ovVal != nil && time.Since(ovAt) < ovTTL {
+		v := *ovVal
+		ovMu.Unlock()
+		return v
+	}
+	if ovVal != nil {
+		v := *ovVal
+		if !ovBusy {
+			ovBusy = true
+			go func() {
+				resp := buildOverview()
+				ovMu.Lock()
+				ovVal, ovAt, ovBusy = &resp, time.Now(), false
+				ovMu.Unlock()
+			}()
+		}
+		ovMu.Unlock()
+		return v
+	}
+	ovMu.Unlock()
+	resp := buildOverview()
+	ovMu.Lock()
+	ovVal, ovAt = &resp, time.Now()
+	ovMu.Unlock()
+	return resp
+}
+
+// warmOverview 启动后先把总览组装一遍，用户点开首页时不用等冷启动
+func warmOverview() {
+	time.Sleep(2500 * time.Millisecond)
+	resp := buildOverview()
+	ovMu.Lock()
+	if ovVal == nil {
+		ovVal, ovAt = &resp, time.Now()
+	}
+	ovMu.Unlock()
+}
+
+// 总览里三块采集是几百毫秒量级（ss 两次 + 扫 /proc），
+// 用短 TTL 摊到多次重建上；其它页面各自取实时数据，不受影响。
+var (
+	// TTL 要比总览缓存的 4 秒长，否则每次重建都刚好过期、等于没缓存
+	ovPorts = &ttlSlice[Port]{ttl: 15 * time.Second, fn: listeningPorts}
+	ovConns = &ttlSlice[Conn]{ttl: 15 * time.Second, fn: establishedConns}
+	ovProcs = &ttlSlice[ProcRow]{ttl: 8 * time.Second, fn: func() []ProcRow { return topProcs(10) }}
+)
+
+func buildOverview() OverviewResp {
+	t0 := time.Now()
 	cur := readCPUStat()
 	cpu := CPULive{Model: cpuModel(), Cores: cpuCores(), Percent: lastSample().CPU, FreqMHz: cpuFreq()}
 	_ = cur
@@ -572,6 +686,33 @@ func apiOverview(w http.ResponseWriter, r *http.Request) {
 	_ = rx
 	_ = tx
 	ls := loadAvgSlice()
+	timingLog("ov.basic", t0)
+
+	tD := time.Now()
+	dk := dockerSummary()
+	timingLog("ov.docker", tD)
+	tPo := time.Now()
+	ports := ovPorts.get()
+	timingLog("ov.ports", tPo)
+	tCo := time.Now()
+	conns := ovConns.get()
+	timingLog("ov.conns", tCo)
+	tPr := time.Now()
+	procs := ovProcs.get()
+	timingLog("ov.procs", tPr)
+	tRm := time.Now()
+	rm := remoteLightDoors()
+	timingLog("ov.remote", tRm)
+	tCk := time.Now()
+	chk := checkupSummary()
+	timingLog("ov.checkup", tCk)
+	tPu := time.Now()
+	pip := pubIPCached()
+	timingLog("ov.pubip", tPu)
+	tHi := time.Now()
+	his := history()
+	timingLog("ov.hist", tHi)
+
 	resp := OverviewResp{
 		Host: HostInfo{
 			Hostname: hostname(),
@@ -587,19 +728,20 @@ func apiOverview(w http.ResponseWriter, r *http.Request) {
 		Temp:     maxTemp(),
 		Net:      NetLive{Rx: lastSample().Rx, Tx: lastSample().Tx, Ifaces: ifs, Total: NetTotal{Rx: trx, Tx: ttx}},
 		Disks:    diskUsages(),
-		Procs:    topProcs(6),
-		Docker:   dockerSummary(),
+		Procs:    firstProcs(procs, 6),
+		Docker:   dk,
 		Notify:   unreadCount(),
-		History:  history(),
-		Checks:   checkupSummary(),
-		PublicIP: pubIPCached(),
-		Remote:   remoteLightDoors(),
-		Ports:    listeningPorts(),
-		Conns:    firstConns(establishedConns(), 6),
+		History:  his,
+		Checks:   chk,
+		PublicIP: pip,
+		Remote:   rm,
+		Ports:    ports,
+		Conns:    firstConns(conns, 6),
 		Uptime:   uptimeText(),
 		TimeUnix: time.Now().Unix(),
 	}
-	ok(w, resp)
+	timingLog("ov.assemble", t0)
+	return resp
 }
 
 func loadAvgSlice() []float64 {
@@ -706,6 +848,13 @@ func pubIPCached() string {
 	}
 	publicIPMu.Unlock()
 	return v
+}
+
+func firstProcs(l []ProcRow, n int) []ProcRow {
+	if n > 0 && len(l) > n {
+		return l[:n]
+	}
+	return l
 }
 
 func firstConns(l []Conn, n int) []Conn {

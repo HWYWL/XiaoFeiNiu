@@ -93,11 +93,11 @@ PAGES.docker = async (view) => {
     <div id="dkmBody"><div class="card"><div class="empty">正在读取 Docker…</div></div></div>
     <div id="dkmModal"></div>`;
   await dkLoad(true);
-  S.timer = setInterval(() => {
-    if (!document.getElementById('dkmBody')) return;
+  pollStart('docker', 4000, () => {
+    if (!document.getElementById('dkmBody')) { pollStop('docker'); return; }
     if (st.tab === 'containers' || st.tab === 'overview') dkTick().catch(() => {});
     if (st.pull && st.pull.job) dkPollPull().catch(() => {});
-  }, 4000);
+  });
 };
 
 async function dkLoad(full) {

@@ -217,6 +217,43 @@ function toast(msg, ms = 2200) {
   t._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
+function fileHint(page) {
+  return (LAZY[page] || '页面脚本') + ' 没加载出来';
+}
+
+/* ---------------- 按需加载 / 轮询 ---------------- */
+// Docker / 空间分析 / 硬件这三个脚本只在各自页面用得到，不进首屏
+const LAZY = { docker: 'docker.js', space: 'space2.js', hardware: 'hardware.js' };
+const LAZY_STATE = {};
+
+function lazyLoad(file) {
+  if (LAZY_STATE[file]) return LAZY_STATE[file];
+  LAZY_STATE[file] = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = file;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => { delete LAZY_STATE[file]; reject(new Error('脚本加载失败：' + file)); };
+    document.head.appendChild(s);
+  });
+  return LAZY_STATE[file];
+}
+
+// 轮询统一入口：切页自动停，标签页切到后台自动跳过那一拍
+const POLL = {};
+function pollStart(name, ms, fn) {
+  pollStop(name);
+  const id = setInterval(() => {
+    if (document.hidden || POLL[name] !== id) return;
+    try { Promise.resolve(fn()).catch(() => {}); } catch (e) { /* 单次失败不影响下一拍 */ }
+  }, ms);
+  POLL[name] = id;
+}
+function pollStop(name) {
+  if (POLL[name]) { clearInterval(POLL[name]); delete POLL[name]; }
+}
+function pollStopAll() { Object.keys(POLL).forEach(pollStop); }
+
 /* ---------------- 路由 ---------------- */
 function go(page, query) {
   S.page = page;
@@ -239,6 +276,7 @@ function pageFromHash() {
 async function render() {
   clearInterval(S.timer);
   S.timer = null;
+  pollStopAll();
   const page = S.page;
   const view = $('#view');
   const fn = PAGES[page];
@@ -246,6 +284,18 @@ async function render() {
   // 否则慢请求回来时会把内容盖到别的页面上（看起来就像自动跳回首页）。
   const switched = view.dataset.page !== page;
   view.dataset.page = page;
+  if (!fn && LAZY[page]) {
+    /* 只有这一页用得到的脚本：进页面再取，取回来重新渲染 */
+    view.innerHTML = skeleton(page);
+    lazyLoad(LAZY[page])
+      .then(() => { if (S.page === page && PAGES[page]) render(); })
+      .catch(() => {
+        if (S.page !== page) return;
+        view.innerHTML = '<div class="card"><div class="card-head"><b>页面脚本没加载出来</b></div>' +
+          '<div class="hint">' + fileHint(page) + '，检查网络后点侧边栏重试。</div></div>';
+      });
+    return;
+  }
   if (!fn) {
     /* 脚本还没加载完就渲染时会出现这个：等一拍重试，而不是直接甩「页面不存在」 */
     if (NAV_FLAT.some((n) => n.id === page) && !S.retried) {
@@ -325,12 +375,13 @@ PAGES.home = async (view) => {
     renderNav();
   };
   await load();
-  S.timer = setInterval(async () => {
+  // 总览是整机状态，10 秒一拍足够；服务端那边也有几秒的缓存兜着
+  pollStart('home', 10000, async () => {
     if (busy || view.dataset.page !== 'home') return;
     busy = true;
     try { await load(); } catch (e) { /* 轮询失败保持上一帧 */ }
     finally { busy = false; }
-  }, 5000);
+  });
 };
 
 function renderHome(view, d) {

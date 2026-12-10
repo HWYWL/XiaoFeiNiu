@@ -91,7 +91,7 @@ PAGES.network = async (view) => {
   const want = ncTabFromHash();
   if (want && ['active', 'all', 'susp', 'threat'].includes(want)) n.tab = want;
   view.innerHTML = `<div id="ncWrap" class="nc-wrap"><div class="card nc-main"><div class="empty">正在采集网络连接…</div></div></div>`;
-  S.netTimer && clearInterval(S.netTimer);
+  pollStop("net-live"); pollStop("net-hist"); pollStop("net-threats");
 
   const loadMain = async () => {
     try {
@@ -117,19 +117,18 @@ PAGES.network = async (view) => {
   await loadMain();
   if (view.dataset.page !== 'network') return;
   loadHist(); loadThreats(); loadBans();
-  S.netTimer = setInterval(() => {
+  pollStart('net-live', 2000, () => {
     if (view.dataset.page !== 'network') return;
-    if (document.hidden) return;
     loadMain();
-  }, 2000);
-  S.netTimer2 = setInterval(() => {
+  });
+  pollStart('net-hist', 30000, () => {
     if (view.dataset.page !== 'network') return;
     loadHist();
-  }, 30000);
-  S.netTimer3 = setInterval(() => {
+  });
+  pollStart('net-threats', 10000, () => {
     if (view.dataset.page !== 'network') return;
     loadThreats(); loadBans();
-  }, 10000);
+  });
 
 };
 

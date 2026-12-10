@@ -79,11 +79,11 @@ PAGES.disk = async (view) => {
   // 工具页首屏就把上一次的检测/测速状态带上，避免先闪一下空表单
   if (st.tab === 'tools') await stTickTools();
   // 实时读写：只更新单元格，不整页重绘，避免打断展开与滚动
-  S.timer = setInterval(() => {
-    if (!document.getElementById('stBody')) return;
+  pollStart('storage', 2000, () => {
+    if (!document.getElementById('stBody')) { pollStop('storage'); return; }
     if (st.tab === 'disks') stTickRates();
     else if (st.tab === 'tools') stTickTools();
-  }, 2000);
+  });
 };
 
 async function stLoad() {

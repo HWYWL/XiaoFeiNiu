@@ -68,6 +68,7 @@ func main() {
 		time.Sleep(800 * time.Millisecond)
 		pubIPCached()
 	}()
+	go warmOverview()
 
 	mux := http.NewServeMux()
 	registerAPI(mux)
@@ -76,7 +77,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	mux.Handle("/", spaHandler(http.FileServer(http.FS(static)), static))
+	mux.Handle("/", spaHandler(static))
 
 	errs := make(chan error, 2)
 	// 飞牛统一网关不改写路径：请求会带着 /app/com-yi-xiaofeiniu 前缀进来，这里先剥掉
@@ -116,29 +117,6 @@ func env(k, def string) string {
 		return v
 	}
 	return def
-}
-
-// spaHandler 让前端静态资源直出，其余路径回 index.html（单页应用）
-func spaHandler(fileServer http.Handler, static fs.FS) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := strings.TrimPrefix(r.URL.Path, "/")
-		if p == "" {
-			p = "index.html"
-		}
-		if f, err := static.Open(p); err == nil {
-			_ = f.Close()
-			if strings.HasPrefix(p, "assets/") {
-				w.Header().Set("Cache-Control", "public, max-age=86400")
-			} else {
-				w.Header().Set("Cache-Control", "no-cache")
-			}
-			fileServer.ServeHTTP(w, r)
-			return
-		}
-		r.URL.Path = "/"
-		w.Header().Set("Cache-Control", "no-cache")
-		fileServer.ServeHTTP(w, r)
-	})
 }
 
 func registerAPI(mux *http.ServeMux) {
@@ -284,6 +262,7 @@ func registerAPI(mux *http.ServeMux) {
 
 	// 应用商店（多软件源：默认 fnOS Apps，可增删改）
 	h("/api/appstore/list", apiStList)
+	h("/api/update/check", apiUpdateCheck)
 	h("/api/appstore/installed", apiStInstalled)
 	h("/api/appstore/config", apiStConfig)
 	h("/api/appstore/install", apiStInstall)
