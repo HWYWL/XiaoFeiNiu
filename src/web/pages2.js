@@ -285,10 +285,13 @@ document.addEventListener('click', async (e) => {
     /* data-page 允许带 query（"security?tab=scan"）：通知中心的「去查看」要落到具体页签 */
     const raw = t.dataset.page || '';
     const qi = raw.indexOf('?');
+    if (sheetOpen) closeMore(); // 从「更多」抽屉里选页：先收抽屉再跳，跳完落在干净的页面上
     if (qi > 0) go(raw.slice(0, qi), raw.slice(qi + 1));
     else go(raw);
     return;
   }
+  if (act === 'more') { openMore(); return; }
+  if (act === 'more-close') { closeMore(); return; }
   if (act === 'reload') { render(); return; }
   if (act === 'askai') {
     const ai = (S.settings && S.settings.ai) || {};

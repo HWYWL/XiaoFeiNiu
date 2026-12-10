@@ -52,6 +52,7 @@ const ICO = {
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  dots: '<circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
   layers: '<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
   server: '<rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/>',
   swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
@@ -180,6 +181,9 @@ const S = {
   svcQuery: '',
 };
 
+// 移动端底部「更多」抽屉是否开着：底部导航要据此决定高亮
+let sheetOpen = false;
+
 function renderNav() {
   const hidden = new Set((S.settings && S.settings.nav_hidden) || []);
   $('#nav').innerHTML = NAV.map((g) => {
@@ -193,8 +197,132 @@ function renderNav() {
       </div>`).join('');
   }).join('');
 
-  $('#mtab').innerHTML = [['home', '首页', 'home'], ['checkup', '体检', 'checkup'], ['cleanup', '清理', 'trash'], ['apps', '应用', 'store']]
-    .map(([id, name, ic]) => `<a class="${S.page === id ? 'active' : ''}" data-act="nav" data-page="${id}">${ico(ic, 18)}<span>${name}</span></a>`).join('');
+  // 移动端底部：4 个常用页 + 「更多」抽屉。当前页不在这 4 个里时，高亮落在「更多」上，
+  // 这样不管跳到哪个页面，底部都有一处能说明"你现在在哪"。
+  const MAIN_TAB = [['home', '首页', 'home'], ['checkup', '体检', 'checkup'], ['cleanup', '清理', 'trash'], ['apps', '应用', 'store']];
+  const inMainTab = MAIN_TAB.some(([id]) => id === S.page);
+  $('#mtab').innerHTML = MAIN_TAB
+    .map(([id, name, ic]) => `<a class="${S.page === id ? 'active' : ''}" data-act="nav" data-page="${id}">${ico(ic, 18)}<span>${name}</span></a>`).join('') +
+    `<a class="${inMainTab ? '' : 'active'}" data-act="more" role="button" aria-expanded="${sheetOpen}" aria-label="全部功能">${ico('dots', 18)}<span>更多</span></a>`;
+}
+
+/* ---------------- 全部功能（底部抽屉） ----------------
+   手机上底部只放得下 4 个常用页，其余 14 个页面从这里进。
+   抽屉自己成一套版式：顶部拖拽条 + 标题副标 + 关闭；正文按侧栏的分组走，
+   组标题是「小字 + 渐隐细线」，条目是两列描边行（图标在左、名称在右），
+   不再用灰底方块堆成宫格——那样和手机上的应用抽屉没有区别，也压不出层次。 */
+function moreSheetHTML() {
+  const hidden = new Set((S.settings && S.settings.nav_hidden) || []);
+  const groups = NAV.map((g) => ({
+    title: g.group,
+    items: g.items.filter((i) => !hidden.has(i.id) || ['home', 'settings', 'about'].includes(i.id)),
+  })).filter((g) => g.items.length);
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
+
+  const body = groups.map((g) => {
+    // 单数时最后一项横跨两列，免得右下角空洞洞地空一格
+    const odd = g.items.length % 2 === 1;
+    const cells = g.items.map((i, k) => `
+      <div class="fs-item${S.page === i.id ? ' on' : ''}${odd && k === g.items.length - 1 ? ' wide' : ''}"
+           data-act="nav" data-page="${i.id}" role="button">
+        ${ico(i.ico, 17)}<span>${i.name}</span>
+      </div>`).join('');
+    return `<div class="fs-group">${g.title ? `<div class="fs-gt">${g.title}</div>` : ''}<div class="fs-grid">${cells}</div></div>`;
+  }).join('');
+
+  return `<div class="sheet-mask" id="moreMask">
+    <div class="fn-sheet" id="fnSheet" role="dialog" aria-modal="true" aria-label="全部功能">
+      <div class="fs-grab"></div>
+      <div class="fs-head">
+        <div class="fs-headtx">
+          <div class="fs-title">全部功能</div>
+          <div class="fs-sub">${total} 个页面 · 点按直达</div>
+        </div>
+        <button class="fs-x" data-act="more-close" aria-label="关闭">${ico('x', 16)}</button>
+      </div>
+      <div class="fs-body">${body}</div>
+    </div>
+  </div>`;
+}
+
+function openMore() {
+  if (sheetOpen) return;
+  const root = $('#sheetRoot');
+  if (!root) return;
+  sheetOpen = true;
+  root.innerHTML = moreSheetHTML();
+  renderNav(); // 「更多」翻成高亮态
+  const mask = $('#moreMask');
+  requestAnimationFrame(() => mask.classList.add('show'));
+  document.body.classList.add('sheet-on');
+  mask.addEventListener('click', (e) => { if (e.target === mask) closeMore(); });
+  sheetDrag($('#fnSheet'), mask);
+  // 正文滚起来以后，标题栏下压一道浅阴影，把"标题固定、内容在下面动"这层关系做出来
+  const sheet = $('#fnSheet');
+  const body = sheet.querySelector('.fs-body');
+  if (body) {
+    body.addEventListener('scroll', () => {
+      sheet.classList.toggle('scrolled', body.scrollTop > 4);
+    }, { passive: true });
+  }
+  onSheetKey(true);
+}
+
+function closeMore() {
+  if (!sheetOpen) return;
+  sheetOpen = false;
+  const mask = $('#moreMask');
+  if (!mask) { sheetOpen = false; return; }
+  mask.classList.remove('show');
+  mask.style.opacity = '';
+  document.body.classList.remove('sheet-on');
+  onSheetKey(false);
+  renderNav();
+  // 等退场动画走完再清空，否则 DOM 一撤就没有下滑的过程
+  setTimeout(() => { if (!sheetOpen) $('#sheetRoot').innerHTML = ''; }, 280);
+}
+
+/* Esc 关闭；只在抽屉开着时挂键盘监听，避免和别的弹窗抢键 */
+function onSheetKey(on) {
+  if (on) document.addEventListener('keydown', sheetKey);
+  else document.removeEventListener('keydown', sheetKey);
+}
+function sheetKey(e) {
+  if (e.key === 'Escape') closeMore();
+}
+
+/* 手指下拉关闭：正文滚到顶以后继续往下拖，整块跟着走，松手过了 90px 就收 */
+function sheetDrag(sheet, mask) {
+  if (!sheet) return;
+  let y0 = 0, dy = 0, dragging = false;
+  const body = sheet.querySelector('.fs-body');
+  sheet.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    y0 = e.touches[0].clientY;
+    dy = 0;
+    dragging = true;
+    sheet.style.transition = 'none';
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (!dragging) return;
+    const d = e.touches[0].clientY - y0;
+    if (d <= 0 || (body && body.scrollTop > 0)) {
+      dy = 0;
+      sheet.style.transform = '';
+      return;
+    }
+    dy = d;
+    sheet.style.transform = `translateY(${d}px)`;
+    mask.style.opacity = String(Math.max(0.25, 1 - d / 400));
+  }, { passive: true });
+  sheet.addEventListener('touchend', () => {
+    if (!dragging) return;
+    dragging = false;
+    sheet.style.transition = '';
+    if (dy > 90) { closeMore(); return; }
+    sheet.style.transform = '';
+    mask.style.opacity = '';
+  });
 }
 
 /* ---------------- API ---------------- */
@@ -495,7 +623,7 @@ function renderHome(view, d) {
         </div>
         <div class="hx-hstate">
           <p class="hx-verdict">${esc(verdict)}</p>
-          <p class="hx-verdict-sub">点右上角「一键体检」开始，约 20 秒</p>
+          <p class="hx-verdict-sub">点右上角「一键体检」开始，约&nbsp;20&nbsp;秒</p>
           <div class="hx-today">
             <div class="hx-td lv-${diskState}"><span class="hx-td-k">变了什么</span><span class="hx-td-t"><i></i><span>已开始记录今天的基线，明天这里告诉你变了什么</span></span></div>
             <div class="hx-td lv-${warnProcs ? 'warn' : 'ok'}"><span class="hx-td-k">有人敲门吗</span><span class="hx-td-t"><i></i><span>对外开着 ${(d.ports || []).filter((p) => p.addr === "0.0.0.0" || p.addr === "::" || p.addr === "*").length} 个端口，近 24 小时未被封禁</span></span></div>
