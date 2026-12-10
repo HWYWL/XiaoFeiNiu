@@ -81,10 +81,13 @@ const BS_LAND_HEX = [
   "0000000000000000000000000000000000000000"
 ];
 
+// 画布 / SVG 属性里写不了 CSS 变量，这里取实色；
+// 取值与 style.css 中 .bs 的 --bs-cyan / --bs-blue / --bs-green / --bs-amber /
+// --bs-red / --bs-violet 一致，改主题时两处需同步。
 const BS = {
   cyan: '#4fd3f2', blue: '#5b8def', green: '#35d99b',
   amber: '#ffb84d', red: '#ff6b6b', violet: '#a78bfa',
-  dim: 'rgba(126,158,190,.55)',
+  dim: 'rgb(126 158 190 / .55)',
 };
 
 function bsPct(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }

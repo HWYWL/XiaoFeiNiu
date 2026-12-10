@@ -23,8 +23,8 @@
 | **硬盘与存储** · SMART 结论、实时读写、阵列与快照 | **威胁防护** · 安全分与门/锁/痕迹三道关卡 |
 | ![Docker](docs/screenshots/docker.png) | ![系统清理](docs/screenshots/cleanup.png) |
 | **Docker** · 容器/项目/镜像/构建缓存四指标与存储占用 | **系统清理** · 15 类可清项，先只读扫描再勾选清理 |
-| ![监控大屏](docs/screenshots/screen.jpg) | ![威胁防护](docs/screenshots/security.png) |
-| **监控大屏** · 六张指标卡 + 连接来源 / 世界地图 / 动态流 + 双环总览，5 秒刷新 | **威胁防护** · 安全分与门/锁/痕迹三道关卡 |
+| ![监控大屏](docs/screenshots/screen.jpg) | ![应用商店](docs/screenshots/apps.png) |
+| **监控大屏** · 六张指标卡 + 连接来源 / 世界地图 / 动态流 + 双环总览，5 秒刷新 | **应用商店** · 源里 193 个应用，按类型筛、一键装卸 |
 
 ## 功能
 
