@@ -68,7 +68,10 @@ func fetchLatestRelease() updateInfo {
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "xiaofeiniu/"+version)
-	cli := &http.Client{Timeout: 8 * time.Second}
+	// 走设置页里那个代理：文案写明「面板联网（AI / 检查更新）走这个代理」，
+	// 用裸 client 只会认环境变量，用户配了代理也白配
+	cli := httpClientFor(true)
+	cli.Timeout = 8 * time.Second
 	resp, err := cli.Do(req)
 	if err != nil {
 		info.Error = "连不上 GitHub：" + err.Error()
