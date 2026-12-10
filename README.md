@@ -79,6 +79,8 @@ ARCH=arm64 bash scripts/build.sh     # 只编单个架构（调试用）
 
 ## 安装
 
+到 [Releases](https://github.com/HWYWL/XiaoFeiNiu/releases/latest) 下载最新 `XiaoFeiNiu.fpk`，或者本地打包（见上）。
+
 飞牛桌面 → 应用中心 → 手动安装 → 选择 `XiaoFeiNiu.fpk`。
 安装后应用入口在桌面/应用列表里，地址为 `/app/com-yi-xiaofeiniu/`（网关），服务同时监听 `127.0.0.1:38090`。
 
