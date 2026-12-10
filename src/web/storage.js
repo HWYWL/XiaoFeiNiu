@@ -75,7 +75,7 @@ PAGES.disk = async (view) => {
       <div class="sf-acts"><button class="sf-btn" data-act="st-refresh">${ico('refresh', 14)}刷新</button></div>
     </div>
     <div id="stBody"><div class="card"><div class="empty">正在读取硬盘信息…</div></div></div>`;
-  await stLoad();
+  await stDiskLoad();
   // 工具页首屏就把上一次的检测/测速状态带上，避免先闪一下空表单
   if (st.tab === 'tools') await stTickTools();
   // 实时读写：只更新单元格，不整页重绘，避免打断展开与滚动
@@ -86,7 +86,7 @@ PAGES.disk = async (view) => {
   });
 };
 
-async function stLoad() {
+async function stDiskLoad() {
   const st = stState();
   try {
     const d = await api('/api/st');
@@ -776,7 +776,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (act === 'st-refresh') {
-    await stLoad();
+    await stDiskLoad();
     toast('已刷新');
     return;
   }
@@ -877,7 +877,7 @@ document.addEventListener('click', async (e) => {
     try {
       await api('/api/st/snap/delete', { method: 'POST', body: JSON.stringify({ mount: c.mount, path: c.path }) });
       toast('快照已删除');
-      await stLoad();
+      await stDiskLoad();
     } catch (err) { toast(err.message); stRender(); }
     return;
   }

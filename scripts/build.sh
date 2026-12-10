@@ -12,6 +12,16 @@ VERSION=$(grep -E '^version' manifest | head -1 | cut -d= -f2 | tr -d ' ')
 BUILD=$(date '+%Y%m%d-%H%M')
 FNPACK="${FNPACK:-fnpack}"
 
+# 前端脚本都是普通 <script>，顶层同名函数会被后加载的静默覆盖（硬盘页就栽在这上面），
+# 打包前先查一遍，撞了直接停
+echo "==> 检查前端全局重名"
+PY=$(command -v python3 || command -v python || true)
+if [ -n "$PY" ]; then
+  "$PY" scripts/check_globals.py
+else
+  echo "    没有 python，跳过（该检查只影响命名冲突的排查）"
+fi
+
 mkdir -p app/bin
 for ARCH in $ARCHS; do
   echo "==> 编译后端 (linux/$ARCH) v${VERSION} build ${BUILD}"

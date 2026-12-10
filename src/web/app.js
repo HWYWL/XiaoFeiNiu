@@ -278,6 +278,7 @@ async function render(forceAnim) {
   S.timer = null;
   pollStopAll();
   const page = S.page;
+  S.hash = location.hash;   // 记下这一趟画的是哪个 hash，hashchange 用它判断「只换了 tab」
   const view = $('#view');
   const fn = PAGES[page];
   // dataset.page 是"当前这一屏是谁"，页面里的异步回调靠它判断自己是否已被切走，
