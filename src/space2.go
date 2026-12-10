@@ -986,7 +986,7 @@ func spPathAllowed(p string, mount string) error {
 	}
 	// 本应用自己的数据目录（分析缓存、回收站）不参与
 	if strings.HasPrefix(p, dataDir) {
-		return errors.New("这是飞牛面板自己的数据目录，不能动")
+		return errors.New("这是小肥牛面板自己的数据目录，不能动")
 	}
 	return nil
 }

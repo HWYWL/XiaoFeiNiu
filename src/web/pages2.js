@@ -1,4 +1,4 @@
-/* 飞牛面板 · 页面（续）：Docker / 应用 / 清理 / 空间 / 远程 / 设置 */
+/* 小肥牛面板 · 页面（续）：Docker / 应用 / 清理 / 空间 / 远程 / 设置 */
 'use strict';
 
 /* 应用商店：见 store.js（多软件源，应用市场 + 已安装） */
@@ -12,6 +12,7 @@
 /* ---------------- 关于 ---------------- */
 /* 更新记录：新版本往数组头部加，页面只展示前 6 条，其余折叠 */
 const AB_LOG = [
+  ['1.7.1', '2026-12-10', '改名小肥牛面板：应用显示名、页头品牌与关于页统一；关于页新增开源项目地址入口，安装包改名为 XiaoFeiNiu.fpk'],
   ['1.7.0', '2026-12-09', '公网直连与内网穿透：三页签（域名解析 / 证书 / 反向代理）与 FRP / Cloudflared 双页签，证书导出、公网 IP 立即探测、配置与日志真实读取'],
   ['1.6.0', '2026-12-09', '关于产品：重做页面——版本概览、运行环境、完整更新记录与隐私说明，新增检查更新 / 复制信息 / 诊断包'],
   ['1.5.0', '2026-12-09', '软件设置：四页签（通用 / 通知 / AI 助手 / 网络）、通知渠道与推送策略、每日简报、配置迁移、诊断包'],
@@ -78,12 +79,12 @@ PAGES.about = async (view) => {
       <div class="s" title="${esc(s)}">${esc(s)}</div>
     </div>`;
 
-  view.innerHTML = pageHead('关于产品', '飞牛面板 · 飞牛 fnOS 系统管家 · v' + d.version, '') + `
+  view.innerHTML = pageHead('关于产品', '小肥牛面板 · 飞牛 fnOS 系统管家 · v' + d.version, '') + `
     <div class="panel ab-top">
       <div class="ab-hero">
-        <img class="ab-logo" src="assets/logo.png" alt="飞牛面板">
+        <img class="ab-logo" src="assets/logo.png" alt="小肥牛面板">
         <div class="ab-main">
-          <div class="ab-name">飞牛面板<span class="ab-ver">v${esc(d.version)}</span></div>
+          <div class="ab-name">小肥牛面板<span class="ab-ver">v${esc(d.version)}</span></div>
           <div class="ab-tag">飞牛 fnOS 上的一站式系统管家</div>
           <div class="ab-desc">
             把这台机器的温度、内存、存储、进程、Docker、端口收在一屏里，体检、清理、空间分析这些「平时想不起来做」的事也能一键完成。
@@ -93,6 +94,7 @@ PAGES.about = async (view) => {
             <span>${ico('terminal', 12)}Go 1.22</span>
             <span>${ico('server', 12)}${esc(d.arch)}</span>
             <span>${ico('layers', 12)}构建 ${esc(d.build)}</span>
+            <a class="ab-meta-link" href="https://github.com/HWYWL/XiaoFeiNiu" target="_blank" rel="noopener" title="打开开源项目地址">${ico('link', 12)}github.com/HWYWL/XiaoFeiNiu${ico('external', 11)}</a>
             <span>${ico('shield', 12)}MIT 许可</span>
           </div>
         </div>
@@ -165,7 +167,7 @@ PAGES.about = async (view) => {
         <a href="https://github.com/HWYWL/XiaoFeiNiu/issues" target="_blank" rel="noopener">${ico('info', 13)}问题反馈</a>
         <span>MIT License</span>
       </div>
-      <div>飞牛面板 · 一叶秋枫 · 2026</div>
+      <div>小肥牛面板 · 一叶秋枫 · 2026</div>
     </div>`;
 };
 
@@ -179,7 +181,7 @@ document.addEventListener('click', async (e) => {
     const d = AB.d;
     if (!d) return;
     const txt = [
-      '飞牛面板 v' + d.version + '（构建 ' + d.build + '）',
+      '小肥牛面板 v' + d.version + '（构建 ' + d.build + '）',
       '主机：' + d.host + ' · ' + d.arch,
       '系统：' + d.os + ' · 内核 ' + d.kernel,
       '硬件：' + d.cores + ' 核 · ' + d.mem + ' 内存',
@@ -237,7 +239,7 @@ document.addEventListener('click', async (e) => {
       const cur = AB.d.version;
       if (!self) {
         // 面板不在软件源里，只能如实说明，别硬说"已是最新"
-        abNote('info', '当前 v' + esc(cur) + '。软件源没有收录飞牛面板，没法在线比对版本；新版本发布在' +
+        abNote('info', '当前 v' + esc(cur) + '。软件源没有收录小肥牛面板，没法在线比对版本；新版本发布在' +
           '<a href="https://github.com/HWYWL/XiaoFeiNiu/releases" target="_blank" rel="noopener">项目主页</a>，安装包也是从那里下载。');
       } else {
         const rv = self.fpk_version || self.version || '';
@@ -308,7 +310,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'ck-report') {
     if (!S.checkup) { toast('先体检一次再生成报告'); return; }
     const day = new Date().toISOString().slice(0, 10);
-    downloadText('飞牛面板-体检验收报告-' + day + '.md', ckReportText(S.checkup));
+    downloadText('小肥牛面板-体检验收报告-' + day + '.md', ckReportText(S.checkup));
     toast('报告已生成，检查下载目录');
     return;
   }

@@ -1,4 +1,4 @@
-/* 飞牛面板 · 各功能页面 */
+/* 小肥牛面板 · 各功能页面 */
 'use strict';
 
 /* ---------------- 一键体检 ---------------- */
@@ -189,7 +189,7 @@ function ckTrend(history) {
 
 function ckReportText(rep) {
   const L = [];
-  L.push('# 飞牛面板 · 一键体检验收报告');
+  L.push('# 小肥牛面板 · 一键体检验收报告');
   L.push('');
   L.push('- 检查时间：' + fmtTime(rep.time));
   L.push('- 总分：' + rep.score + ' 分（' + rep.level_text + '）');
@@ -214,7 +214,7 @@ function ckReportText(rep) {
     }
   }
   L.push('');
-  L.push('> 由飞牛面板自动生成，数据全部取自本机。');
+  L.push('> 由小肥牛面板自动生成，数据全部取自本机。');
   return L.join('\n');
 }
 

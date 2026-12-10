@@ -380,8 +380,34 @@ func ndReachView() NDReachResp {
 
 /* ---------------- hosts 优化 ---------------- */
 
-const ndHostsMark = "# >>> 飞牛面板 · 网络工具 域名解析优化 >>>"
-const ndHostsEnd = "# <<< 飞牛面板 · 网络工具 域名解析优化 <<<"
+const ndHostsMark = "# >>> 小肥牛面板 · 网络工具 域名解析优化 >>>"
+const ndHostsEnd = "# <<< 小肥牛面板 · 网络工具 域名解析优化 <<<"
+
+// 改名前的标记块（当时写的还是「飞牛面板」）：认得出、也删得掉，别把老块留在 /etc/hosts 里
+var ndHostsLegacy = [][2]string{
+	{"# >>> 飞牛面板 · 网络工具 域名解析优化 >>>", "# <<< 飞牛面板 · 网络工具 域名解析优化 <<<"},
+}
+
+// ndHostsCut 摘掉所有版本的标记块
+func ndHostsCut(text string) string {
+	for _, m := range ndHostsLegacy {
+		i := strings.Index(text, m[0])
+		if i < 0 {
+			continue
+		}
+		j := strings.Index(text[i:], m[1])
+		if j < 0 {
+			continue
+		}
+		text = strings.TrimRight(text[:i], "\n") + "\n" + text[i+j+len(m[1]):]
+	}
+	if i := strings.Index(text, ndHostsMark); i >= 0 {
+		if j := strings.Index(text[i:], ndHostsEnd); j >= 0 {
+			text = strings.TrimRight(text[:i], "\n") + "\n" + text[i+j+len(ndHostsEnd):]
+		}
+	}
+	return text
+}
 
 func ndHostsPath() string { return "/etc/hosts" }
 
@@ -391,15 +417,21 @@ func ndHostsBlock() string {
 		return ""
 	}
 	s := string(b)
-	i := strings.Index(s, ndHostsMark)
-	if i < 0 {
-		return ""
-	}
-	j := strings.Index(s, ndHostsEnd)
-	if j < 0 {
+	if i := strings.Index(s, ndHostsMark); i >= 0 {
+		if j := strings.Index(s[i:], ndHostsEnd); j >= 0 {
+			return s[i : i+j+len(ndHostsEnd)]
+		}
 		return s[i:]
 	}
-	return s[i : j+len(ndHostsEnd)]
+	for _, m := range ndHostsLegacy {
+		if i := strings.Index(s, m[0]); i >= 0 {
+			if j := strings.Index(s[i:], m[1]); j >= 0 {
+				return s[i : i+j+len(m[1])]
+			}
+			return s[i:]
+		}
+	}
+	return ""
 }
 
 func ndHostsNote() string {
@@ -425,13 +457,8 @@ func apiNDReachFix(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	old, _ := os.ReadFile(ndHostsPath())
 	text := string(old)
-	// 先摘掉旧标记块
-	if i := strings.Index(text, ndHostsMark); i >= 0 {
-		j := strings.Index(text, ndHostsEnd)
-		if j >= 0 {
-			text = strings.TrimRight(text[:i], "\n") + "\n" + text[j+len(ndHostsEnd):]
-		}
-	}
+	// 先摘掉旧标记块（含改名前的老标记）
+	text = ndHostsCut(text)
 	if body.Action == "apply" {
 		ndMu.Lock()
 		props := ndFix.Proposed

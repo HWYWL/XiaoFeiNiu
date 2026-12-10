@@ -31,7 +31,11 @@ rm -f app/bin/xiaofeiniu
 ls -lh app/bin/
 if [ -x "$FNPACK" ] || command -v "$FNPACK" >/dev/null 2>&1; then
   "$FNPACK" build --nosign -d "$ROOT" || "$FNPACK" build -d "$ROOT"
-  ls -lh ./*.fpk 2>/dev/null || true
+  # fnpack 固定按 appname 命名（com.yi.xiaofeiniu.fpk），交付前改成产品名
+  if [ -f "$ROOT/com.yi.xiaofeiniu.fpk" ]; then
+    mv -f "$ROOT/com.yi.xiaofeiniu.fpk" "$ROOT/XiaoFeiNiu.fpk"
+  fi
+  ls -lh "$ROOT"/*.fpk 2>/dev/null || true
 else
   echo "找不到 fnpack，跳过打包（安装 fnpack 后用 FNPACK=/path/to/fnpack 重试）"
 fi

@@ -1,4 +1,4 @@
-/* 飞牛面板 · 空间分析（照牛管家 CowButler 的空间分析页复刻）
+/* 小肥牛面板 · 空间分析（照牛管家 CowButler 的空间分析页复刻）
    四个页签：谁占地方 / 能删的 / 回收站 / 增长。
    数据来源：打开页面只读缓存（/api/space/overview + /api/space/summary），
    只有点「分析这个卷 / 重新分析」才会扫盘（/api/space/scan，后台跑 + 轮询进度）。 */
@@ -602,7 +602,7 @@ function sxCandCard(k) {
       <div class="chev">›</div>
     </div>
     <div class="sp-cand-b">
-      <div class="note">勾选要删的；删除 = 移到飞牛面板回收站，${sxKeepText()}。${rows.length < st.n ? `只列出了前 ${rows.length} 条（共 ${st.n} 个），要看全部请重新分析后翻页。` : ''}</div>
+      <div class="note">勾选要删的；删除 = 移到小肥牛面板回收站，${sxKeepText()}。${rows.length < st.n ? `只列出了前 ${rows.length} 条（共 ${st.n} 个），要看全部请重新分析后翻页。` : ''}</div>
       ${sxCandTable(k)}
       <div class="sp-selbar">
         <span>已选 <b>${sel.n}</b> 项 · <b>${sxBytes(sel.b)}</b></span>
@@ -625,13 +625,13 @@ function sxCandTab() {
   const s = sxSum() || {};
   const tot = sxTotals();
   return `<div class="sp-notice info"><b>已勾选 ${tot.n} 项${tot.b > 0 ? ' · ' + sxBytes(tot.b) : ''}</b>
-    <span class="n-t">低风险的默认勾上，要你判断的默认不勾。勾选后统一移到飞牛面板回收站，${sxKeepText()}。每个类别只列出一部分条目，总数是全量的。</span></div>
+    <span class="n-t">低风险的默认勾上，要你判断的默认不勾。勾选后统一移到小肥牛面板回收站，${sxKeepText()}。每个类别只列出一部分条目，总数是全量的。</span></div>
   <div class="sp-cands">${keys.map(sxCandCard).join('') || '<div class="empty">这个卷没有找到能删的东西</div>'}</div>
   <div class="sp-sec-h" style="margin-top:14px"><b>只报不删</b><span class="s">这些不在这里删，只给入口</span></div>
   <div class="sp-report">
     <div class="sp-rc"><b>快照</b><div class="rs">${s.unaccounted_bytes > 0 ? sxBytes(s.unaccounted_bytes) + ' 被快照与系统占用，删旧快照才腾得出' : '这个卷没有快照占用，或不是 btrfs / ZFS 卷'}</div>
       <span class="sp-link" data-act="sx-gosnap">去快照 →</span></div>
-    <div class="sp-rc"><b>飞牛面板回收站 · ${sxBytes((SX.ov && SX.ov.trash) ? SX.ov.trash.bytes : 0)}</b><div class="rs">你在这里删过的东西，${sxKeepText()}</div>
+    <div class="sp-rc"><b>小肥牛面板回收站 · ${sxBytes((SX.ov && SX.ov.trash) ? SX.ov.trash.bytes : 0)}</b><div class="rs">你在这里删过的东西，${sxKeepText()}</div>
       <span class="sp-link" data-act="sx-tab" data-tab="trash">去回收站 →</span></div>
     <div class="sp-rc"><b>飞牛回收站</b><div class="rs">飞牛文件管理里删的东西归飞牛管，面板不碰</div></div>
   </div>`;
@@ -664,7 +664,7 @@ function sxTrashTab() {
     <button class="btn btn-sm" data-act="sx-trash-refresh">刷新</button>
     <button class="btn btn-sm btn-danger" data-act="sx-purge" ${SX.busy || !t.count ? 'disabled' : ''}>清空回收站</button></div>
   ${body}
-  <div class="sp-notice info" style="margin-top:12px"><b>这是飞牛面板自己的回收站</b>
+  <div class="sp-notice info" style="margin-top:12px"><b>这是小肥牛面板自己的回收站</b>
     <span class="n-t">和飞牛文件管理里的回收站不是同一个。在这里删的东西，去飞牛文件管理里找是找不到的；要找回来就在这里点「还原」。</span></div>
 
   <div class="sp-sec-h" style="margin-top:14px"><b>自动维护</b><span class="s">${m.saving ? '保存中…' : '改动即时生效'}</span></div>

@@ -1,4 +1,4 @@
-# 飞牛面板 · FeiNiu Panel
+# 小肥牛面板 · XiaoFeiNiu Panel
 
 飞牛 fnOS 上的一站式系统管家。参考「牛管家」的信息架构与交互方式，用 Go + 原生 JS 重新实现的一套管理面板：
 打开一屏能看到这台机器现在好不好，点几下能把该清的东西清掉、该看的项看明白。
@@ -75,11 +75,11 @@ ARCH=arm64 bash scripts/build.sh     # 只编单个架构（调试用）
 一个 `.fpk` 里同时带 `bin/xiaofeiniu-arm64` 和 `bin/xiaofeiniu-amd64`，
 启动脚本按 `uname -m` 自动挑选，arm 与 x86 设备装同一个包即可。
 
-产物：`com.yi.xiaofeiniu.fpk`（双架构约 6.2MB）。
+产物：`XiaoFeiNiu.fpk`（双架构约 8.3MB；包内 appname 仍是 `com.yi.xiaofeiniu`，只是文件名用产品名）。
 
 ## 安装
 
-飞牛桌面 → 应用中心 → 手动安装 → 选择 `com.yi.xiaofeiniu.fpk`。
+飞牛桌面 → 应用中心 → 手动安装 → 选择 `XiaoFeiNiu.fpk`。
 安装后应用入口在桌面/应用列表里，地址为 `/app/com-yi-xiaofeiniu/`（网关），服务同时监听 `127.0.0.1:38090`。
 
 > 网关前缀必须等于 appname 把点换成横线的结果（`com.yi.xiaofeiniu` → `/app/com-yi-xiaofeiniu`），

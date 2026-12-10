@@ -338,7 +338,7 @@ func apiChTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	start := time.Now()
-	err := chSend(c, "飞牛面板 · 测试消息", "这是一条测试通知。收到说明渠道配置可用。\n\n"+time.Now().Format("2006-01-02 15:04:05"))
+	err := chSend(c, "小肥牛面板 · 测试消息", "这是一条测试通知。收到说明渠道配置可用。\n\n"+time.Now().Format("2006-01-02 15:04:05"))
 	ms := time.Since(start).Milliseconds()
 	chMu.Lock()
 	for i := range chCache {
@@ -723,7 +723,7 @@ func sendDailyBrief(st Settings) map[string]any {
 	if n == 0 {
 		sb.WriteString("没有需要处理的事。\n")
 	}
-	subject := "飞牛面板 · " + time.Now().Format("01-02") + " 每日简报"
+	subject := "小肥牛面板 · " + time.Now().Format("01-02") + " 每日简报"
 	sent, failed := 0, 0
 	for _, c := range chLoad() {
 		if !c.Enabled || !c.Daily {
@@ -1158,7 +1158,7 @@ func apiDiagExport(w http.ResponseWriter, r *http.Request) {
 		_, _ = f.Write(b)
 	}
 	var sys bytes.Buffer
-	sys.WriteString("飞牛面板 " + version + " build " + buildNum + "\n")
+	sys.WriteString("小肥牛面板 " + version + " build " + buildNum + "\n")
 	sys.WriteString("导出时间 " + time.Now().Format("2006-01-02 15:04:05") + "\n\n")
 	sys.WriteString("$ uname -a\n" + cmdOut("uname", "-a") + "\n\n")
 	sys.WriteString("$ uptime\n" + cmdOut("uptime") + "\n\n")
