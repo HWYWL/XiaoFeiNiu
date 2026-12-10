@@ -175,11 +175,11 @@ function ndReachChart(trend, labels, peak) {
       <div class="rc-ylab"><span>${Math.round(max)}</span><span>${Math.round(max / 2)}</span><span>0</span></div>
       <svg viewBox="0 0 1000 150" preserveAspectRatio="none">
         <defs><linearGradient id="ndrcg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#165dff" stop-opacity=".16"/>
-          <stop offset="100%" stop-color="#165dff" stop-opacity="0"/>
+          <stop offset="0%" stop-color="#2563eb" stop-opacity=".16"/>
+          <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
         </linearGradient></defs>
         ${area ? `<path d="${area}" fill="url(#ndrcg)"/>` : ''}
-        ${d ? `<path d="${d}" fill="none" stroke="#165dff" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+        ${d ? `<path d="${d}" fill="none" stroke="#2563eb" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
       </svg>
     </div>
     <div class="rc-xlab"><span>${esc((labels[0] || '').replace(/^\d\d-/, ''))}</span><span>${esc((labels[11] || '').replace(/^\d\d-/, ''))}</span><span>现在</span></div>
@@ -201,7 +201,7 @@ function ndSpeedView() {
   const chart = pts.length
     ? ndSpeedChart(pts, peak)
     : `<div class="nd-empty" style="padding:52px 0 44px">
-        <div style="margin-bottom:8px;color:#c2c8d2">${ndSvg('<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>', 24, 1.5)}</div>
+        <div style="margin-bottom:8px;color:#d2d7e1">${ndSvg('<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>', 24, 1.5)}</div>
         开始测速后，这里逐点画出速率</div>`;
   const seat = (d.hist || []).length
     ? (d.hist || []).map((h) => `<div class="tf-kv"><span>${esc(h.day)}</span><b>${(h.dl || 0).toFixed(1)}</b><span class="mute">/ ${(h.ul || 0).toFixed(1)} Mbps</span></div>`).join('')
@@ -325,8 +325,8 @@ function ndGauge(st, unit) {
   return `<div class="spd3-gauge">
     <svg viewBox="0 0 240 240" class="spd3-gsvg">
       <defs>
-        <linearGradient id="spd3Gdl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4d8dff"/><stop offset="1" stop-color="#165dff"/></linearGradient>
-        <linearGradient id="spd3Gul" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#39c95f"/><stop offset="1" stop-color="#00b42a"/></linearGradient>
+        <linearGradient id="spd3Gdl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#2563eb"/></linearGradient>
+        <linearGradient id="spd3Gul" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f9d58"/><stop offset="1" stop-color="#0f9d58"/></linearGradient>
       </defs>
       <g>${ticks}</g>
       <circle class="spd3-track" cx="120" cy="120" r="100" stroke-width="12" pathLength="100" stroke-dasharray="75 100"></circle>
@@ -351,7 +351,7 @@ function ndSpeedChart(pts, peak) {
     return `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
   }).join(' ');
   return `<svg class="spd-chart-svg" viewBox="0 0 600 150" preserveAspectRatio="none" style="width:100%;height:150px">
-    <path d="${d}" fill="none" stroke="#165dff" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+    <path d="${d}" fill="none" stroke="#2563eb" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
   </svg>`;
 }
 
@@ -363,7 +363,7 @@ function ndTrafficView() {
     return `<div>
       <div class="nd-h" style="padding:2px 0 10px"><span class="nd-tag">已暂停</span>
         <span class="sp"></span><button class="nd-btn" data-act="nd-tf-toggle" data-on="1">开始统计</button></div>
-      <div style="border:1px solid #eef1f5;border-radius:12px;padding:14px 16px;background:#fbfcfd">
+      <div style="border:1px solid #f4f6f9;border-radius:12px;padding:14px 16px;background:#ffffff">
         <div style="font-size:13px;font-weight:600">流量统计还没有开启</div>
         <div class="nd-note" style="margin-top:6px">开启后从此刻开始累计上传 / 下载，并按网卡、进程分开记。<br>历史数据无法回溯 —— 之前跑过的流量不会凭空出现。</div>
         <button class="nd-btn primary" style="margin-top:10px" data-act="nd-tf-toggle" data-on="1">开始统计</button>
@@ -383,7 +383,7 @@ function ndTrafficView() {
     const key = String(i).padStart(2, '0') + ':00';
     const t = map[key] || 0;
     const hh = Math.max((t / maxH) * 100, t > 0 ? 3 : 2);
-    return `<div class="ndtf-bar" title="${key} ${fmtBytes(t)}"><i style="height:${hh}%;${t ? '' : 'background:#f2f4f8'}"></i><em>${i % 3 === 0 ? i : ''}</em></div>`;
+    return `<div class="ndtf-bar" title="${key} ${fmtBytes(t)}"><i style="height:${hh}%;${t ? '' : 'background:#f4f6f9'}"></i><em>${i % 3 === 0 ? i : ''}</em></div>`;
   }).join('');
   return `<div>
     <div class="nd-h" style="padding:2px 0 10px">
@@ -441,7 +441,7 @@ function ndTraceView() {
       <label style="display:flex;flex-direction:column;gap:5px"><span class="nd-note">最大跳数</span>
         <input class="nd-input" id="ndTraceMax" type="number" min="1" max="30" style="width:150px" value="${n.trace.max}"></label>
     </div>
-    <div class="nd-note" style="margin:10px 0 4px;background:#f7f9fc;padding:8px 10px;border-radius:6px">
+    <div class="nd-note" style="margin:10px 0 4px;background:#f4f6f9;padding:8px 10px;border-radius:6px">
       优先用 traceroute，没有再试 tracepath；最长 30 秒。中间几跳超时通常是运营商限制，不代表故障。</div>
     <button class="nd-btn primary" data-act="nd-trace-run">${d && d.running ? '追踪中…' : '开始追踪'}</button>
     ${body}
@@ -468,7 +468,7 @@ function ndLanView() {
       ${d.scanning ? `<span class="nd-note">${ndSvg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 13)} 扫描中…</span>` : ''}
       <button class="nd-btn sm" data-act="nd-lan-scan" ${d.scanning ? 'disabled' : ''}>重新扫描</button>
     </div>
-    <div class="itool-note" style="display:flex;gap:8px;align-items:center;background:#f7f9fc;border-radius:6px;padding:8px 10px;font-size:11.5px;color:var(--text-2)">
+    <div class="itool-note" style="display:flex;gap:8px;align-items:center;background:#f4f6f9;border-radius:6px;padding:8px 10px;font-size:11.5px;color:var(--text-2)">
       <b style="font-size:12px">自动发现</b>
       <span>不用配；本面板靠 ARP 邻居表和反向解析去认设备，能认出多少算多少。</span>
     </div>
@@ -507,7 +507,7 @@ function ndCapView() {
         <label style="display:flex;flex-direction:column;gap:5px"><span class="nd-note">最多多少个包</span>
           <input class="nd-input" id="ndCapPkts" type="number" min="1" max="20000" style="width:170px" value="${n.cap.pkts}"></label>
       </div>
-      <div class="nd-note" style="background:#f7f9fc;border-radius:6px;padding:8px 10px">最长 30 秒。文件保存在数据目录 capture/ 下，可能比较大，用完记得清理。</div>
+      <div class="nd-note" style="background:#f4f6f9;border-radius:6px;padding:8px 10px">最长 30 秒。文件保存在数据目录 capture/ 下，可能比较大，用完记得清理。</div>
       <div style="display:flex;gap:10px;align-items:center">
         <button class="nd-btn primary" data-act="nd-cap-start" ${st.running ? 'disabled' : ''}>${st.running ? '正在抓包…' : '开始抓包'}</button>
         ${st.running ? `<button class="nd-btn" data-act="nd-cap-stop">停止</button>

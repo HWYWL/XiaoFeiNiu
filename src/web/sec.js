@@ -34,7 +34,7 @@ function secRing(score, color) {
   const len = (C * Math.max(0, Math.min(100, score))) / 100;
   return `<div class="ts-ring">
     <svg viewBox="0 0 88 88" width="104" height="104" aria-hidden="true">
-      <circle cx="44" cy="44" r="36" fill="none" stroke="#f0f1f3" stroke-width="9"/>
+      <circle cx="44" cy="44" r="36" fill="none" stroke="#f4f6f9" stroke-width="9"/>
       <circle cx="44" cy="44" r="36" fill="none" stroke="${color}" stroke-width="9" stroke-linecap="round"
         stroke-dasharray="${len.toFixed(1)} ${(C - len).toFixed(1)}" transform="rotate(-90 44 44)"/>
     </svg>
@@ -80,7 +80,7 @@ async function drawSecOverview() {
   const d = await api('/api/sec/overview');
   if (!secGuard()) return;
   S.sec = d;
-  const color = d.score >= 90 ? 'var(--success)' : d.score >= 70 ? '#ff9a2e' : 'var(--danger)';
+  const color = d.score >= 90 ? 'var(--success)' : d.score >= 70 ? '#d98324' : 'var(--danger)';
   const list = S.secIgnored ? d.ignored : d.issues;
   const box = $('#secBody');
   box.innerHTML = `

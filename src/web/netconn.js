@@ -500,15 +500,15 @@ function ncTrendCard(hist, rep) {
         ${geom ? `<span class="nc-y top">${(hist && hist.max) || 0}</span><span class="nc-y bot">0</span>
         <svg viewBox="0 0 600 90" preserveAspectRatio="none" class="nc-svg">
           <defs><linearGradient id="ncg" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#165dff" stop-opacity="0.18"/><stop offset="100%" stop-color="#165dff" stop-opacity="0"/>
+            <stop offset="0%" stop-color="#2563eb" stop-opacity="0.18"/><stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
           </linearGradient></defs>
-          <line x1="6" y1="6" x2="594" y2="6" stroke="#eef1f5" stroke-width="1" vector-effect="non-scaling-stroke"/>
-          <line x1="6" y1="45" x2="594" y2="45" stroke="#f2f4f8" stroke-width="1" vector-effect="non-scaling-stroke"/>
-          <line x1="6" y1="84" x2="594" y2="84" stroke="#eef1f5" stroke-width="1" vector-effect="non-scaling-stroke"/>
-          ${geom.susp ? `<path d="${geom.susp}" fill="none" stroke="#f0a13a" stroke-width="1.6" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>` : ''}
+          <line x1="6" y1="6" x2="594" y2="6" stroke="#f4f6f9" stroke-width="1" vector-effect="non-scaling-stroke"/>
+          <line x1="6" y1="45" x2="594" y2="45" stroke="#f4f6f9" stroke-width="1" vector-effect="non-scaling-stroke"/>
+          <line x1="6" y1="84" x2="594" y2="84" stroke="#f4f6f9" stroke-width="1" vector-effect="non-scaling-stroke"/>
+          ${geom.susp ? `<path d="${geom.susp}" fill="none" stroke="#d98324" stroke-width="1.6" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>` : ''}
           ${pts.length >= 6 ? `<path d="${geom.area}" fill="url(#ncg)"/>` : ''}
-          <path d="${geom.path}" fill="none" stroke="#165dff" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>
-          ${geom.peak ? `<circle cx="${geom.peak.x}" cy="${geom.peak.y}" r="3" fill="#165dff"/>` : ''}
+          <path d="${geom.path}" fill="none" stroke="#2563eb" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>
+          ${geom.peak ? `<circle cx="${geom.peak.x}" cy="${geom.peak.y}" r="3" fill="#2563eb"/>` : ''}
         </svg>
         <div class="nc-axis">${ax.map((t) => `<span>${t}</span>`).join('')}</div>`
       : `<div class="nc-tempty">正在积累数据，5 分钟一个点，几小时后就能看出规律</div>`}

@@ -18,7 +18,7 @@ const CL_CAT_LABEL = {
   dockerlogs: '容器日志', stopped: '停止的容器', volumes: '未使用卷', recycle: '回收站',
   fpk: '旧安装包', mediacache: '媒体缓存', residue: '卸载残留',
 };
-const CL_GROUP_COLORS = ['var(--brand)', '#7c5cd6', '#f0a13a'];
+const CL_GROUP_COLORS = ['var(--brand)', '#6f5ce8', '#d98324'];
 
 const CL = {
   state: 'idle',            // idle / scanning / done / error
@@ -216,7 +216,7 @@ function clPaint() {
         </div>
         <div class="cl-stack ${groups.length ? '' : 'empty'}">${stack}</div>
         <div class="cl-legend ${groups.length ? '' : 'empty'}">${groups.length ? legend
-    : '<span><em style="background:#dfe3ea"></em>系统垃圾 —</span><span><em style="background:#dfe3ea"></em>容器与镜像 —</span><span><em style="background:#dfe3ea"></em>应用与文件 —</span>'}</div>
+    : '<span><em style="background:#e2e5ec"></em>系统垃圾 —</span><span><em style="background:#e2e5ec"></em>容器与镜像 —</span><span><em style="background:#e2e5ec"></em>应用与文件 —</span>'}</div>
       </div>
       <div class="cl-hero-r">
         <div class="sf-11" style="margin-bottom:8px">只删你勾选的项，每条都落到具体路径</div>

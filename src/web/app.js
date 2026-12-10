@@ -423,7 +423,7 @@ function renderHome(view, d) {
 
   // 健康环
   const score = ck.score >= 0 ? ck.score : -1;
-  const ringColor = score < 0 ? '#c9cdd4' : score >= 90 ? '#00b42a' : score >= 75 ? '#165dff' : score >= 60 ? '#ff7d00' : '#f53f3f';
+  const ringColor = score < 0 ? '#d2d7e1' : score >= 90 ? '#0f9d58' : score >= 75 ? '#2563eb' : score >= 60 ? '#d98324' : '#d94a4a';
   const C = 2 * Math.PI * 45;
   const dash = C.toFixed(1);
   const offset = score < 0 ? C : (C * (1 - score / 100)).toFixed(1);
@@ -448,7 +448,7 @@ function renderHome(view, d) {
     { key: 'mem', label: '内存', value: mem.percent.toFixed(1), unit: '%', p: mem.percent, sub: fmtBytes(mem.used) + ' / ' + fmtBytes(mem.total) + '，可用 ' + fmtBytes(mem.available), spark: sparkPath(hist, 'mem') },
     { key: 'disk', label: '存储', value: worst.percent.toFixed(0), unit: '%', p: worst.percent, sub: fmtBytes(worst.used) + ' / ' + fmtBytes(worst.total) + ' · ' + disks.length + ' 盘区', spark: flatSpark(worst.percent) },
     { key: 'net', label: '网络', value: '↓' + fmtBytes(net.rx).split(' ')[0], unit: ' ' + fmtBytes(net.rx).split(' ')[1] + '/s', p: Math.min(100, (net.rx / (1024 * 1024)) * 20), sub: '上行 ' + fmtRate(net.tx) + '，累计 ↓' + fmtBytes(net.total ? net.total.rx : 0), spark: sparkPath(hist, 'rx') },
-    { key: 'temp', label: '温度', value: temp ? temp.toFixed(1) : '—', unit: temp ? '℃' : '', p: temp ? clamp((temp / 90) * 100, 0, 100) : 0, sub: '主板 ' + (temp ? temp.toFixed(0) : '—') + '℃ · ' + cpu.cores + ' 核 ' + esc(cpu.model || ''), stroke: temp >= 78 ? '#f53f3f' : temp >= 66 ? '#ff7d00' : '#ff9a2e', spark: sparkPath(hist, 'temp') || flatSpark(temp ? clamp((temp / 90) * 100, 0, 100) : 0) },
+    { key: 'temp', label: '温度', value: temp ? temp.toFixed(1) : '—', unit: temp ? '℃' : '', p: temp ? clamp((temp / 90) * 100, 0, 100) : 0, sub: '主板 ' + (temp ? temp.toFixed(0) : '—') + '℃ · ' + cpu.cores + ' 核 ' + esc(cpu.model || ''), stroke: temp >= 78 ? '#d94a4a' : temp >= 66 ? '#d98324' : '#2563eb', spark: sparkPath(hist, 'temp') || flatSpark(temp ? clamp((temp / 90) * 100, 0, 100) : 0) },
   ];
 
   /* 首页五格信号灯直接吃 /api/overview 里的 remote_doors，和「访问总览」是同一份判定 */
@@ -484,7 +484,7 @@ function renderHome(view, d) {
       <div class="hx-hleft">
         <div class="hx-ring">
           <svg width="104" height="104" viewBox="0 0 104 104">
-            <circle cx="52" cy="52" r="45" fill="none" stroke="#eef1f5" stroke-width="9"></circle>
+            <circle cx="52" cy="52" r="45" fill="none" stroke="#f4f6f9" stroke-width="9"></circle>
             <circle cx="52" cy="52" r="45" fill="none" stroke="${ringColor}" stroke-width="9" stroke-linecap="round"
               stroke-dasharray="${dash}" stroke-dashoffset="${offset}" transform="rotate(-90 52 52)" class="hx-ring-fg"></circle>
           </svg>
@@ -517,16 +517,20 @@ function renderHome(view, d) {
   </div>
 
   <div class="sec hx-meters">
-    ${meters.map((m) => `
+    ${meters.map((m) => {
+      const lv = levelOf(m.p, 70, 88);
+      const sc = m.stroke || (lv === 'ok' ? '#2563eb' : lv === 'warn' ? '#d98324' : '#d94a4a');
+      return `
       <div class="hx-mtr">
         <div class="hx-mtr-k">${ico(m.key === 'cpu' ? 'cpu' : m.key === 'mem' ? 'memory' : m.key === 'disk' ? 'disk' : m.key === 'net' ? 'globe' : 'temp', 13)}${m.label}
-          <em class="chip ${levelOf(m.p, 70, 88)}" style="height:18px;line-height:18px">${levelOf(m.p, 70, 88) === 'ok' ? '正常' : levelOf(m.p, 70, 88) === 'warn' ? '偏高' : '告急'}</em>
+          <em class="chip ${lv}" style="height:18px;line-height:18px">${lv === 'ok' ? '正常' : lv === 'warn' ? '偏高' : '告急'}</em>
         </div>
         <div class="hx-mtr-v">${m.value}<small>${m.unit}</small></div>
-        <div class="bar ${levelOf(m.p, 70, 88)}"><i style="width:${clamp(m.p, 0, 100)}%"></i></div>
-        ${m.spark ? `<svg class="hx-spark" viewBox="0 0 120 26" preserveAspectRatio="none"><path d="${m.spark}" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" style="stroke:${m.stroke || (levelOf(m.p, 70, 88) === 'ok' ? '#165dff' : levelOf(m.p, 70, 88) === 'warn' ? '#ff7d00' : '#f53f3f')}"></path></svg>` : '<div style="height:26px"></div>'}
+        <div class="bar ${lv}"><i style="width:${clamp(m.p, 0, 100)}%"></i></div>
+        ${m.spark ? `<svg class="hx-spark" viewBox="0 0 120 26" preserveAspectRatio="none"><path d="${m.spark} L120,26 L0,26 Z" fill="${sc}" fill-opacity=".1" stroke="none"></path><path d="${m.spark}" fill="none" stroke="${sc}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"></path></svg>` : '<div style="height:26px"></div>'}
         <div class="hx-mtr-sub" title="${esc(m.sub)}">${esc(m.sub)}</div>
-      </div>`).join('')}
+      </div>`;
+    }).join('')}
   </div>
 
   <div class="sec hx-remote">
@@ -581,7 +585,7 @@ function renderHome(view, d) {
           <span class="tiny muted">${esc((c.local || '').split(':').pop())}</span>
         </div>`).join('')
       : (net.ifaces || []).slice(0, 5).map((i) => `
-        <div class="hx-conn"><span class="dot" style="background:${i.has_v4 ? '#00b42a' : '#c9cdd4'}"></span>
+        <div class="hx-conn"><span class="dot" style="background:${i.has_v4 ? '#0f9d58' : '#d2d7e1'}"></span>
           <span class="grow ellip">${esc(i.name)} <span class="tiny muted">${esc(i.ip || '无地址')}</span></span>
           <span class="tiny muted">↓${fmtBytes(i.rx_rate)}/s</span>
         </div>`).join('') || '<div class="empty">暂无数据</div>'}

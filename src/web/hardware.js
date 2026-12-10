@@ -190,8 +190,8 @@ function hwRingSvg(pct, color, text, unit, title) {
       <circle cx="40" cy="40" r="34" fill="none" stroke="#eef0f4" stroke-width="7"/>
       <circle cx="40" cy="40" r="34" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round"
         stroke-dasharray="${(C * p / 100).toFixed(1)} ${(C - C * p / 100).toFixed(1)}" transform="rotate(-90 40 40)"/>
-      <text x="40" y="38.5" text-anchor="middle" dominant-baseline="middle" font-size="19" font-weight="600" fill="#1d2129">${text}</text>
-      <text x="40" y="54" text-anchor="middle" font-size="9.5" fill="#86909c">${unit}</text>
+      <text x="40" y="38.5" text-anchor="middle" dominant-baseline="middle" font-size="19" font-weight="600" fill="#14181f">${text}</text>
+      <text x="40" y="54" text-anchor="middle" font-size="9.5" fill="#7c8798">${unit}</text>
     </svg>
   </div>`;
 }
@@ -199,11 +199,11 @@ function hwRingSvg(pct, color, text, unit, title) {
 function hwRingsHtml(usage, temp) {
   const u = usage.toFixed(1).replace('.0', '');
   return `<div class="hw-mr-group">
-      ${hwRingSvg(usage, '#165dff', u, '%', 'CPU 使用率 ' + usage + '%')}
+      ${hwRingSvg(usage, '#2563eb', u, '%', 'CPU 使用率 ' + usage + '%')}
       <span class="hw-mr-l">使用率</span>
     </div>
     <div class="hw-mr-group">
-      ${hwRingSvg(temp, temp >= 80 ? '#f53f3f' : '#ff7d00', temp ? Math.round(temp) : '—', '℃', 'CPU 温度 ' + temp + '℃')}
+      ${hwRingSvg(temp, temp >= 80 ? '#d94a4a' : '#d98324', temp ? Math.round(temp) : '—', '℃', 'CPU 温度 ' + temp + '℃')}
       <span class="hw-mr-l">温度</span>
     </div>`;
 }
@@ -403,7 +403,7 @@ function hwSensorCard(d) {
         <div class="hw-chart">
           <svg viewBox="0 0 640 130" preserveAspectRatio="none">
             ${tr.yTicks.map((t, i) => `<line x1="0" y1="${12 + i * 53}" x2="640" y2="${12 + i * 53}" stroke="#eef0f4" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join('')}
-            <path d="${tr.path}" fill="none" stroke="#f53f3f" stroke-width="1.8" vector-effect="non-scaling-stroke"></path>
+            <path d="${tr.path}" fill="none" stroke="#d94a4a" stroke-width="1.8" vector-effect="non-scaling-stroke"></path>
           </svg>
         </div>
       </div>
@@ -480,7 +480,7 @@ function hwPowerLive(d) {
       <div class="hw-pw-ring">
         <svg viewBox="0 0 100 100" width="104" height="104">
           <circle cx="50" cy="50" r="44" fill="none" stroke="#eef0f4" stroke-width="9"/>
-          <circle cx="50" cy="50" r="44" fill="none" stroke="#165dff" stroke-width="9" stroke-linecap="round"
+          <circle cx="50" cy="50" r="44" fill="none" stroke="#2563eb" stroke-width="9" stroke-linecap="round"
             stroke-dasharray="${(C * pct / 100).toFixed(1)} ${(C - C * pct / 100).toFixed(1)}" transform="rotate(-90 50 50)"/>
         </svg>
         <div class="hw-pw-ring-ico">${ico('bolt', 24)}</div>
@@ -588,10 +588,10 @@ function hwPowerChart(d) {
         <div class="hw-pw-yaxis">${ticks.map((t) => `<span style="top:${(t.y / H * 100).toFixed(1)}%">${t.v}</span>`).join('')}</div>
         <svg class="hw-pw-chart" viewBox="0 0 640 220" preserveAspectRatio="none">
           ${ticks.map((t) => `<line x1="0" y1="${t.y}" x2="630" y2="${t.y}" stroke="#eef0f4" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join('')}
-          ${area ? `<path d="${area}" fill="#e8f0ff" opacity=".7"></path>` : ''}
-          ${line ? `<path d="${line}" fill="none" stroke="#165dff" stroke-width="1.8" vector-effect="non-scaling-stroke"></path>` : ''}
-          ${d.avg_w ? `<line x1="0" x2="630" y1="${avgY}" y2="${avgY}" stroke="#c9cdd4" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}
-          ${xy.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.5" fill="#165dff"></circle>`).join('')}
+          ${area ? `<path d="${area}" fill="#eaf0fd" opacity=".7"></path>` : ''}
+          ${line ? `<path d="${line}" fill="none" stroke="#2563eb" stroke-width="1.8" vector-effect="non-scaling-stroke"></path>` : ''}
+          ${d.avg_w ? `<line x1="0" x2="630" y1="${avgY}" y2="${avgY}" stroke="#d2d7e1" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}
+          ${xy.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.5" fill="#2563eb"></circle>`).join('')}
         </svg>
         <div class="hw-pw-xaxis">${xLabels.map((l) => `<span style="left:${l.left.toFixed(1)}%">${esc(l.text)}</span>`).join('')}</div>
       </div>
@@ -798,9 +798,9 @@ function hwStressRun(d, running, paused) {
     <div class="hw-sec-sub" style="margin-top:4px">进度 ${pct}%</div>
     ${curve.length >= 2 ? `<div class="hw-chart hw-st-chart">
       <svg viewBox="0 0 640 150" preserveAspectRatio="none">
-        ${cpuPath ? `<path d="${cpuPath}" fill="none" stroke="#165dff" stroke-width="1.6" vector-effect="non-scaling-stroke"></path>` : ''}
-        ${tempPath ? `<path d="${tempPath}" fill="none" stroke="${curTemp >= limit ? '#de350b' : '#f53f3f'}" stroke-width="1.6" vector-effect="non-scaling-stroke"></path>` : ''}
-        ${mhzPath ? `<path d="${mhzPath}" fill="none" stroke="#722ed1" stroke-width="1.4" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"></path>` : ''}
+        ${cpuPath ? `<path d="${cpuPath}" fill="none" stroke="#2563eb" stroke-width="1.6" vector-effect="non-scaling-stroke"></path>` : ''}
+        ${tempPath ? `<path d="${tempPath}" fill="none" stroke="${curTemp >= limit ? '#a83030' : '#d94a4a'}" stroke-width="1.6" vector-effect="non-scaling-stroke"></path>` : ''}
+        ${mhzPath ? `<path d="${mhzPath}" fill="none" stroke="#6f5ce8" stroke-width="1.4" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"></path>` : ''}
       </svg>
     </div>
     <div class="hw-legend">

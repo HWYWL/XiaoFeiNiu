@@ -6,14 +6,14 @@
 
 /* 首字母方块底色：按名字哈希取固定一组浅色（同一图标每次进来颜色都一样） */
 const QD_TINTS = [
-  { bg: '#e8f0ff', fg: '#165dff' },
-  { bg: '#e8f7ec', fg: '#0f7b2c' },
-  { bg: '#fff3e8', fg: '#b25e00' },
-  { bg: '#f3ecff', fg: '#6b3fd4' },
+  { bg: '#eaf0fd', fg: '#2563eb' },
+  { bg: '#e8f6ee', fg: '#14713f' },
+  { bg: '#fdf3e6', fg: '#9a5a11' },
+  { bg: '#f1eefc', fg: '#6f5ce8' },
   { bg: '#e6f7f8', fg: '#0f7b86' },
-  { bg: '#fff0f5', fg: '#b5256b' },
-  { bg: '#eef0f3', fg: '#4e5969' },
-  { bg: '#fff8e1', fg: '#8a6d00' },
+  { bg: '#fdeceb', fg: '#a83090' },
+  { bg: '#eef0f4', fg: '#4a5361' },
+  { bg: '#fdf3e6', fg: '#9a5a11' },
 ];
 
 const QD_IMG_RE = /\.(png|jpe?g|webp|gif|bmp|ico)$/i;

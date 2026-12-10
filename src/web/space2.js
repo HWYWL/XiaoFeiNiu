@@ -33,9 +33,9 @@ Object.keys(SX_FKIND).forEach((k) => {
 
 /* 按类型的配色（与牛管家一致） */
 const SX_CAT_COLOR = {
-  video: '#165dff', photo: '#00b42a', audio: '#8b5cf6', ebook: '#0fc6c2', doc: '#f7ba1e',
-  archive: '#ff7d00', program: '#f5319d', backup: '#14a9a2', cache: '#86909c', other: '#c9cdd4',
-  __snapshot: '#c9cdd4',
+  video: '#2563eb', photo: '#0f9d58', audio: '#6f5ce8', ebook: '#0fc6c2', doc: '#d98324',
+  archive: '#d98324', program: '#c23c93', backup: '#14a9a2', cache: '#7c8798', other: '#d2d7e1',
+  __snapshot: '#d2d7e1',
 };
 
 /* 能删的四类：低风险的默认勾上，要你判断的默认不勾 */
@@ -467,7 +467,7 @@ function sxCatSegs() {
   if (!s) return [];
   const denom = Number(s.base_bytes || s.fs_used) || Number(s.total_bytes) || 0;
   const out = (s.categories || []).filter((c) => c.bytes > 0).map((c) => ({
-    key: c.key, name: c.name, color: SX_CAT_COLOR[c.key] || '#86909c',
+    key: c.key, name: c.name, color: SX_CAT_COLOR[c.key] || '#7c8798',
     pct: denom ? c.bytes / denom * 100 : 0, text: sxBytes(c.bytes), files: c.files,
   }));
   const un = Number(s.unaccounted_bytes) || 0;

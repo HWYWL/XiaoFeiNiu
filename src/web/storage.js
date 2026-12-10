@@ -615,7 +615,7 @@ function stSpeedChart(curve) {
   return `<div class="dk-sp-chart">
     <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
       <polygon points="0,${h} ${pts.join(' ')} ${w},${h}" fill="rgba(22,93,255,.09)"></polygon>
-      <polyline points="${pts.join(' ')}" fill="none" stroke="#165dff" stroke-width="1.6" vector-effect="non-scaling-stroke"></polyline>
+      <polyline points="${pts.join(' ')}" fill="none" stroke="#2563eb" stroke-width="1.6" vector-effect="non-scaling-stroke"></polyline>
     </svg>
     <span class="dk-y dk-y-top">${max.toFixed(0)}</span>
     <span class="dk-y dk-y-bot">${min.toFixed(0)}</span>
@@ -657,11 +657,11 @@ function stFscheck(d) {
 }
 
 const ST_LEVELS = [
-  { name: '优秀', color: '#00b42a' },
-  { name: '良好', color: '#7bc616' },
-  { name: '一般', color: '#ffb400' },
-  { name: '偏慢', color: '#ff7d00' },
-  { name: '损坏', color: '#f53f3f' },
+  { name: '优秀', color: '#0f9d58' },
+  { name: '良好', color: '#0f9d58' },
+  { name: '一般', color: '#d98324' },
+  { name: '偏慢', color: '#d98324' },
+  { name: '损坏', color: '#d94a4a' },
 ];
 
 function stDur(sec) {

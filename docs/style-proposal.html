@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小肥牛面板 · 视觉风格提案</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: #f5f6f8; color: #1a1d23;
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: 28px 24px 60px;
+  }
+  .doc { max-width: 1460px; margin: 0 auto; }
+
+  .doc-hd { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 18px; }
+  .doc-hd h1 { font-size: 19px; font-weight: 600; margin: 0 0 4px; letter-spacing: -.01em; }
+  .doc-hd p { margin: 0; font-size: 13px; color: #6b7280; }
+  .seg { display: flex; gap: 2px; background: #e8eaee; padding: 3px; border-radius: 9px; }
+  .seg button {
+    border: 0; background: transparent; color: #4b5563; font: inherit; font-size: 13px;
+    padding: 7px 16px; border-radius: 7px; cursor: pointer; white-space: nowrap;
+    transition: background .14s, color .14s, box-shadow .14s;
+  }
+  .seg button:hover { color: #111827; }
+  .seg button.on { background: #fff; color: #111827; font-weight: 500; box-shadow: 0 1px 2px rgba(16,24,40,.09); }
+
+  .stage {
+    border-radius: 14px; padding: 18px; background: #eceef2;
+    border: 1px solid #e2e5ea; overflow: auto;
+  }
+  .stage-hint { font-size: 12px; color: #6b7280; margin: 10px 2px 0; display: flex; gap: 14px; flex-wrap: wrap; }
+  .stage-hint b { color: #374151; font-weight: 500; }
+
+  /* ============ 应用本体：全部颜色走 token，切主题只换 token ============ */
+  .app {
+    --fs-micro: 11px; --fs-tiny: 12px; --fs-body: 13px; --fs-lead: 14px; --fs-num: 24px; --fs-hero: 32px;
+    --bw: 1px;
+    --num-font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    display: flex; min-width: 1180px; border-radius: var(--r-lg);
+    background: var(--bg); color: var(--text);
+    border: var(--bw) solid var(--border);
+    overflow: hidden; font-size: var(--fs-body);
+  }
+
+  /* --- 方向一 · 静默仪表 --- */
+  .app[data-theme="quiet"] {
+    --bg: #eef0f4; --sunken: #e6e9ef; --card: #ffffff; --card2: #f7f8fa;
+    --border: #e2e5ec; --border-strong: #d2d7e1;
+    --text: #14181f; --text-2: #4a5361; --text-3: #7c8798; --text-4: #a6afbd;
+    --brand: #2563eb; --brand-strong: #1d4fd8; --brand-weak: #eaf0fd; --brand-on: #fff;
+    --ok: #0f9d58; --ok-weak: #e8f6ee; --warn: #d98324; --warn-weak: #fdf3e6; --bad: #d94a4a; --bad-weak: #fdeceb;
+    --r-lg: 12px; --r-md: 9px; --r-sm: 6px;
+    --card-shadow: inset 0 0 0 1px rgba(255,255,255,.6);
+    --pill-bg: transparent; --pill-bd: 0;
+    --num-weight: 600;
+  }
+  /* --- 方向二 · 深空机架 --- */
+  .app[data-theme="deep"] {
+    --bg: #0b0e13; --sunken: #070a0e; --card: #131821; --card2: #0f141c;
+    --border: rgba(255,255,255,.07); --border-strong: rgba(255,255,255,.13);
+    --text: #e6edf6; --text-2: #97a3b6; --text-3: #6c7889; --text-4: #4c5665;
+    --brand: #5aa2ff; --brand-strong: #7db4ff; --brand-weak: rgba(90,162,255,.13); --brand-on: #08111f;
+    --ok: #2fd39b; --ok-weak: rgba(47,211,155,.12); --warn: #f2b13c; --warn-weak: rgba(242,177,60,.13); --bad: #f2555a; --bad-weak: rgba(242,85,90,.13);
+    --r-lg: 10px; --r-md: 8px; --r-sm: 5px;
+    --card-shadow: none;
+    --pill-bg: var(--ok-weak); --pill-bd: 0;
+    --num-weight: 500;
+  }
+  /* --- 方向三 · 暖白工程 --- */
+  .app[data-theme="warm"] {
+    --bg: #f4f1ea; --sunken: #ebe6db; --card: #fffdf8; --card2: #faf6ed;
+    --border: #e0d8c9; --border-strong: #cabfaa;
+    --text: #241f18; --text-2: #5b5346; --text-3: #8c8375; --text-4: #b3aa99;
+    --brand: #2f4058; --brand-strong: #1f2c3f; --brand-weak: #e7ecf2; --brand-on: #fffdf8;
+    --ok: #3f7d4e; --ok-weak: #e9f0e9; --warn: #a8671c; --warn-weak: #f6ecdd; --bad: #a8432e; --bad-weak: #f6e7e2;
+    --r-lg: 7px; --r-md: 5px; --r-sm: 3px;
+    --card-shadow: none;
+    --bw: 1px;
+    --pill-bg: transparent; --pill-bd: 1px solid;
+    --num-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --num-weight: 500;
+  }
+  .app[data-theme="warm"] { --fs-num: 23px; }
+
+  /* ---------- 侧栏 ---------- */
+  .sb { width: 196px; flex: 0 0 196px; background: var(--card); border-right: var(--bw) solid var(--border); display: flex; flex-direction: column; }
+  .sb .brand { display: flex; align-items: center; gap: 9px; padding: 15px 15px 14px; }
+  .sb .mark {
+    width: 26px; height: 26px; border-radius: var(--r-sm); flex: none;
+    background: var(--brand); color: var(--brand-on);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .app[data-theme="warm"] .mark { border-radius: 50%; }
+  .brand-n { font-size: var(--fs-lead); font-weight: 600; letter-spacing: -.01em; line-height: 1.2; }
+  .brand-n small { display: block; font-size: 9.5px; font-weight: 400; letter-spacing: .09em; color: var(--text-4); margin-top: 2px; }
+  .sb nav { padding: 2px 9px 10px; overflow: hidden; flex: 1; }
+  .grp { font-size: var(--fs-micro); color: var(--text-4); letter-spacing: .06em; padding: 13px 8px 5px; }
+  .app[data-theme="warm"] .grp { letter-spacing: .14em; }
+  .nv { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 9px; border-radius: var(--r-sm); color: var(--text-2); font-size: var(--fs-body); cursor: pointer; }
+  .nv svg { flex: none; opacity: .8; }
+  .nv:hover { background: var(--card2); color: var(--text); }
+  .nv.on { background: var(--brand-weak); color: var(--brand); font-weight: 500; }
+  .app[data-theme="warm"] .nv.on { background: var(--brand); color: var(--brand-on); }
+  .nv .bdg { margin-left: auto; min-width: 16px; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--bad); color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
+  .app[data-theme="warm"] .nv .bdg { border-radius: 2px; }
+  .sb .foot { border-top: var(--bw) solid var(--border); padding: 11px 15px 13px; font-size: var(--fs-micro); color: var(--text-4); line-height: 1.7; }
+  .sb .foot b { color: var(--text-3); font-weight: 500; }
+
+  /* ---------- 主区 ---------- */
+  .mn { flex: 1; min-width: 0; padding: 0 16px 18px; }
+  .top { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 2px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
+  .app[data-theme="deep"] .dot { box-shadow: 0 0 0 3px var(--ok-weak); }
+  .app[data-theme="quiet"] .dot { box-shadow: 0 0 0 3px var(--ok-weak); }
+  .top b { font-size: var(--fs-lead); font-weight: 600; }
+  .top .sys { font-size: var(--fs-tiny); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btn {
+    margin-left: auto; height: 28px; padding: 0 12px; border-radius: var(--r-sm);
+    border: var(--bw) solid var(--border-strong); background: var(--card); color: var(--text-2);
+    font: inherit; font-size: var(--fs-tiny); cursor: pointer; flex: none;
+  }
+  .btn:hover { color: var(--brand); border-color: var(--brand); }
+  .app[data-theme="warm"] .btn { border-width: 1px; }
+
+  .card { background: var(--card); border: var(--bw) solid var(--border); border-radius: var(--r-lg); box-shadow: var(--card-shadow); }
+  .rowA { display: grid; grid-template-columns: 1.45fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .rowB { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 12px; margin-bottom: 12px; }
+  .rowC { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+
+  /* 体检卡 */
+  .ck { display: flex; align-items: center; gap: 18px; padding: 16px 18px; }
+  .ring { position: relative; flex: none; }
+  .ring .nv2 { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring .nv2 b { font-size: 26px; font-weight: var(--num-weight); font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1; }
+  .ring .nv2 span { font-size: 10px; color: var(--text-3); margin-top: 3px; }
+  .ck-b { min-width: 0; flex: 1; }
+  .ck-t { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+  .ck-t b { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+  .ck-t span { font-size: var(--fs-tiny); color: var(--text-3); }
+  .ck-l { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: var(--r-md); background: var(--card2); font-size: var(--fs-tiny); color: var(--text-2); margin-bottom: 5px; }
+  .app[data-theme="warm"] .ck-l { background: transparent; border: 1px solid var(--border); border-radius: 0; }
+  .ck-l em { font-style: normal; color: var(--text); font-weight: 500; flex: none; width: 62px; }
+  .ck-l i { width: 3px; height: 3px; border-radius: 50%; background: var(--text-4); flex: none; margin-left: -3px; }
+  .app[data-theme="deep"] .ck-l { background: rgba(255,255,255,.04); }
+
+  /* 2×2 小状态卡 */
+  .four { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .four .card { padding: 11px 13px 12px; display: flex; flex-direction: column; justify-content: space-between; }
+  .fm-h { display: flex; align-items: center; gap: 6px; font-size: var(--fs-tiny); color: var(--text-3); }
+  .fm-h svg { opacity: .75; }
+  .fm-h .pill { margin-left: auto; }
+  .fm-v { display: flex; align-items: baseline; gap: 4px; margin-top: 7px; }
+  .fm-v b { font-size: 17px; font-weight: var(--num-weight); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .fm-v span { font-size: var(--fs-micro); color: var(--text-3); }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; height: 18px;
+    border-radius: var(--r-sm); background: var(--pill-bg); border: var(--pill-bd) var(--ok);
+    color: var(--ok); font-size: var(--fs-micro); line-height: 1; flex: none;
+  }
+  .pill::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+  .app[data-theme="deep"] .pill { padding: 0 7px; border-radius: 999px; }
+  .app[data-theme="warm"] .pill { border-radius: 0; letter-spacing: .04em; }
+  .pill.w { color: var(--warn); border-color: var(--warn); background: var(--warn-weak); }
+  .pill.off { color: var(--text-4); border-color: var(--border-strong); background: transparent; }
+
+  /* 指标卡 */
+  .mt { padding: 12px 14px 0; overflow: hidden; }
+  .mt-h { display: flex; align-items: center; gap: 6px; font-size: var(--fs-tiny); color: var(--text-3); }
+  .mt-h .pill { margin-left: auto; }
+  .mt-v { display: flex; align-items: baseline; gap: 4px; margin: 8px 0 6px; }
+  .mt-v b { font-size: var(--fs-num); font-weight: var(--num-weight); font-variant-numeric: tabular-nums; letter-spacing: -.025em; line-height: 1.1; }
+  .mt-v span { font-size: var(--fs-tiny); color: var(--text-3); }
+  .mt-s { font-size: var(--fs-micro); color: var(--text-4); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+  .spark { height: 34px; display: block; width: 100%; color: var(--brand); }
+  .app[data-theme="warm"] .spark { color: var(--text-2); }
+  .app[data-theme="deep"] .spark { color: var(--ok); }
+
+  /* 三栏 */
+  .pc { padding: 13px 15px 15px; }
+  .pc-h { display: flex; align-items: center; gap: 6px; font-size: var(--fs-tiny); font-weight: 500; margin-bottom: 11px; }
+  .app[data-theme="warm"] .pc-h { letter-spacing: .02em; }
+  .pc-h .more { margin-left: auto; font-size: var(--fs-micro); font-weight: 400; color: var(--brand); }
+  .pr { display: grid; grid-template-columns: 1fr 44px 34px; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .pr-n { display: flex; align-items: center; gap: 7px; font-size: var(--fs-tiny); color: var(--text-2); min-width: 0; }
+  .pr-n span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pr-bar { height: 3px; border-radius: 2px; background: var(--sunken); overflow: hidden; }
+  .app[data-theme="warm"] .pr-bar { border-radius: 0; height: 2px; }
+  .pr-bar i { display: block; height: 100%; background: var(--brand); }
+  .app[data-theme="deep"] .pr-bar i { background: var(--ok); }
+  .pr-v { font-size: var(--fs-micro); color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
+
+  .conn { display: flex; align-items: center; gap: 7px; font-size: var(--fs-tiny); color: var(--text-2); padding: 4px 0; }
+  .conn i { width: 4px; height: 4px; border-radius: 50%; background: var(--ok); flex: none; }
+  .conn b { font-variant-numeric: tabular-nums; font-weight: 400; color: var(--text); }
+  .conn span { margin-left: auto; font-size: var(--fs-micro); color: var(--text-4); font-variant-numeric: tabular-nums; }
+
+  .dk { display: grid; grid-template-columns: repeat(3,1fr); gap: 0; border: var(--bw) solid var(--border); border-radius: var(--r-md); overflow: hidden; margin-bottom: 11px; }
+  .dk div { padding: 8px 6px; text-align: center; border-right: var(--bw) solid var(--border); }
+  .dk div:last-child { border-right: 0; }
+  .dk b { display: block; font-size: 15px; font-weight: var(--num-weight); font-variant-numeric: tabular-nums; }
+  .dk span { font-size: 10px; color: var(--text-3); }
+  .kv { display: flex; justify-content: space-between; font-size: var(--fs-micro); color: var(--text-3); padding: 3px 0; }
+  .kv b { color: var(--text-2); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+  /* ---------- 文档下半部分 ---------- */
+  .sect-h { margin: 34px 0 12px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+  .sect-p { margin: 0 0 16px; font-size: 13px; color: #6b7280; max-width: 760px; }
+
+  .cmp { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; font-size: 13px; }
+  .cmp th, .cmp td { text-align: left; padding: 10px 14px; border-bottom: 1px solid #eef0f3; vertical-align: top; }
+  .cmp th { background: #fafbfc; font-weight: 500; color: #4b5563; font-size: 12px; letter-spacing: .02em; }
+  .cmp tr:last-child td { border-bottom: 0; }
+  .cmp td:first-child { color: #6b7280; font-size: 12px; width: 132px; }
+  .cmp b { font-weight: 500; color: #111827; }
+  .sw { display: inline-block; width: 13px; height: 13px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid rgba(0,0,0,.08); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #374151; }
+
+  .step { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 4px; }
+  .step div { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 13px 15px; }
+  .step em { font-style: normal; font-size: 11px; color: #9ca3af; letter-spacing: .08em; }
+  .step b { display: block; font-size: 13px; font-weight: 500; margin: 5px 0 4px; }
+  .step span { font-size: 12px; color: #6b7280; line-height: 1.55; display: block; }
+
+  @media (max-width: 900px) {
+    .step { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="doc">
+
+  <div class="doc-hd">
+    <div>
+      <h1>小肥牛面板 · 视觉风格提案</h1>
+      <p>同一套首页布局，三种视觉语言。切换即可对比，下面的表格列出每个方向的关键取值。</p>
+    </div>
+    <div class="seg" id="seg">
+      <button data-t="quiet" class="on">静默仪表</button>
+      <button data-t="deep">深空机架</button>
+      <button data-t="warm">暖白工程</button>
+    </div>
+  </div>
+
+  <div class="stage">
+  <div class="app" id="app" data-theme="quiet">
+
+    <aside class="sb">
+      <div class="brand">
+        <span class="mark">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7.2 8 3l5 4.2V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7.2Z"/>
+            <path d="M6.3 9.6h3.4"/>
+          </svg>
+        </span>
+        <div class="brand-n">小肥牛面板<small>XIAOFEINIU PANEL</small></div>
+      </div>
+      <nav>
+        <div class="grp">看护</div>
+        <div class="nv on">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7 8 2.5 13.5 7v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V7Z"/></svg>
+          首页
+        </div>
+        <div class="nv">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14s5.2-3 5.2-6.6A5.2 5.2 0 0 0 8 2.2a5.2 5.2 0 0 0-5.2 5.2C2.8 11 8 14 8 14Z"/></svg>
+          一键体检
+        </div>
+        <div class="nv">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2 13 4v4.2c0 3-2.2 5-5 5.8-2.8-.8-5-2.8-5-5.8V4l5-2Z"/></svg>
+          威胁防护
+          <span class="bdg">2</span>
+        </div>
+        <div class="nv">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c1.6 1.7 1.6 9.3 0 11M8 2.5c-1.6 1.7-1.6 9.3 0 11"/></svg>
+          网络连接
+        </div>
+        <div class="grp">设备</div>
+        <div class="nv">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="4" rx="1"/><rect x="2" y="9" width="12" height="4" rx="1"/><path d="M4.5 5h.01M4.5 11h.01"/></svg>
+          硬盘存储
+        </div>
+        <div class="nv">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5 2.8 3v10L8 15.5 13.2 13V3L8 5.5Z"/><path d="M2.8 3 8 5.5 13.2 3M8 5.5v10"/></svg>
+          Docker
+        </div>
+        <div class="nv">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5 12.5 3M4 6l2-2M10 12l2-2"/><rect x="2" y="11" width="3" height="3" rx=".6"/></svg>
+          系统清理
+        </div>
+        <div class="grp">系统</div>
+        <div class="nv">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M14.2 8h-1.6M3.4 8H1.8M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1M12.4 12.4l-1.1-1.1M4.7 4.7 3.6 3.6"/></svg>
+          软件设置
+        </div>
+      </nav>
+      <div class="foot"><b>v1.11.0</b><br>飞牛 fnOS 系统管家</div>
+    </aside>
+
+    <main class="mn">
+      <div class="top">
+        <span class="dot"></span><b>HT2</b>
+        <span class="sys">Debian GNU/Linux 12 (bookworm) · 内核 6.18.18 · 已运行 19 天 16 小时 41 分</span>
+        <button class="btn">监控大屏</button>
+      </div>
+
+      <div class="rowA">
+        <section class="card ck">
+          <div class="ring">
+            <svg width="80" height="80" viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="34" fill="none" stroke="var(--sunken)" stroke-width="7"/>
+              <circle class="rng" cx="40" cy="40" r="34" fill="none" stroke="var(--warn)" stroke-width="7"
+                stroke-linecap="round" transform="rotate(-90 40 40)" stroke-dasharray="160.2 213.6"/>
+            </svg>
+            <div class="nv2"><b>75</b><span>健康分</span></div>
+          </div>
+          <div class="ck-b">
+            <div class="ck-t"><b>正常，有 3 项建议在下面</b><span>点右上角「一键体检」开始，约 20 秒</span></div>
+            <div class="ck-l"><em>变了什么</em><i></i>已开始记录今天的基线，明天这里告诉你变了什么</div>
+            <div class="ck-l"><em>有人敲门吗</em><i></i>对外开放 36 个端口，近 24 小时未被封禁</div>
+            <div class="ck-l"><em>该做什么</em><i></i>体检发现 3 项待处理</div>
+          </div>
+        </section>
+
+        <div class="four">
+          <div class="card">
+            <div class="fm-h">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11"/></svg>
+              网络<span class="pill">正常</span>
+            </div>
+            <div class="fm-v"><b>3<span style="font-size:12px;color:var(--text-4)">/6</span></b><span>在线</span></div>
+          </div>
+          <div class="card">
+            <div class="fm-h">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 5.5 2.8 3v10L8 15.5 13.2 13V3L8 5.5Z"/></svg>
+              Docker<span class="pill">正常</span>
+            </div>
+            <div class="fm-v"><b>3<span style="font-size:12px;color:var(--text-4)">/3</span></b><span>运行</span></div>
+          </div>
+          <div class="card">
+            <div class="fm-h">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="3" width="12" height="4" rx="1"/><rect x="2" y="9" width="12" height="4" rx="1"/></svg>
+              存储<span class="pill">正常</span>
+            </div>
+            <div class="fm-v"><b>26<span style="font-size:11px;color:var(--text-4)">%</span></b><span>已用</span></div>
+          </div>
+          <div class="card">
+            <div class="fm-h">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 12.5V6.5M5 9.2a4 3.6 0 1 1 6 0"/></svg>
+              温度<span class="pill">正常</span>
+            </div>
+            <div class="fm-v"><b>45.0<span style="font-size:11px;color:var(--text-4)">°C</span></b><span>负载 0.96</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rowB">
+        <div class="card mt">
+          <div class="mt-h">CPU<span class="pill">正常</span></div>
+          <div class="mt-v"><b>28.3</b><span>%</span></div>
+          <div class="mt-s">负载 0.96 / 1.12 / 1.56</div>
+          <svg class="spark" data-seed="1" viewBox="0 0 100 34" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="card mt">
+          <div class="mt-h">内存<span class="pill">正常</span></div>
+          <div class="mt-v"><b>42.6</b><span>%</span></div>
+          <div class="mt-s">1.63 GB / 3.81 GB，可用 2.19 GB</div>
+          <svg class="spark" data-seed="2" viewBox="0 0 100 34" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="card mt">
+          <div class="mt-h">存储<span class="pill">正常</span></div>
+          <div class="mt-v"><b>26</b><span>%</span></div>
+          <div class="mt-s">4.01 GB / 15.5 GB · 2 盘区</div>
+          <svg class="spark" data-seed="3" viewBox="0 0 100 34" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="card mt">
+          <div class="mt-h">网络<span class="pill">正常</span></div>
+          <div class="mt-v"><b>14.8</b><span>KB/s</span></div>
+          <div class="mt-s">下行 14.8 · 上行 29.4 KB/s</div>
+          <svg class="spark" data-seed="4" viewBox="0 0 100 34" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="card mt">
+          <div class="mt-h">温度<span class="pill">正常</span></div>
+          <div class="mt-v"><b>45.0</b><span>°C</span></div>
+          <div class="mt-s">主板 45°C · 4 核 ARM Cortex-A53</div>
+          <svg class="spark" data-seed="5" viewBox="0 0 100 34" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+
+      <div class="rowC">
+        <section class="card pc">
+          <div class="pc-h">吃资源的程序<span class="more">全部进程</span></div>
+          <div class="pr"><div class="pr-n"><span>dockerd</span></div><div class="pr-bar"><i style="width:100%"></i></div><div class="pr-v">15.3%</div></div>
+          <div class="pr"><div class="pr-n"><span>xiaofeiniu-arm6</span></div><div class="pr-bar"><i style="width:12%"></i></div><div class="pr-v">1.8%</div></div>
+          <div class="pr"><div class="pr-n"><span>xiaofeiniu-arm6</span></div><div class="pr-bar"><i style="width:4%"></i></div><div class="pr-v">0.6%</div></div>
+          <div class="pr"><div class="pr-n"><span>ovs-vswitchd</span></div><div class="pr-bar"><i style="width:3%"></i></div><div class="pr-v">0.4%</div></div>
+          <div class="pr"><div class="pr-n"><span>containerd</span></div><div class="pr-bar"><i style="width:2%"></i></div><div class="pr-v">0.3%</div></div>
+        </section>
+
+        <section class="card pc">
+          <div class="pc-h">Docker<span class="more">管理</span></div>
+          <div class="dk">
+            <div><b>3</b><span>运行</span></div>
+            <div><b>1</b><span>镜像</span></div>
+            <div><b>0</b><span>可更新</span></div>
+          </div>
+          <div class="kv"><span>镜像占用</span><b>1.63 GB</b></div>
+          <div class="kv"><span>构建缓存</span><b>455.7 kB</b></div>
+          <div class="kv"><span>容器占用</span><b>2.54 GB</b></div>
+        </section>
+
+        <section class="card pc">
+          <div class="pc-h">网络连接 <span style="font-weight:400;color:var(--text-4)">6 条活跃</span><span class="more">全部连接</span></div>
+          <div class="conn"><i></i><b>172.16.10.119</b><span>56262</span></div>
+          <div class="conn"><i></i><b>172.16.10.119</b><span>51073</span></div>
+          <div class="conn"><i></i><b>172.16.10.119</b><span>52061</span></div>
+          <div class="conn"><i></i><b>172.16.10.119</b><span>61449</span></div>
+          <div class="conn"><i></i><b>172.16.10.119</b><span>51072</span></div>
+        </section>
+      </div>
+    </main>
+  </div>
+  </div>
+
+  <div class="stage-hint">
+    <span>切换上面三个按钮对比同一页面在不同视觉语言下的表现。</span>
+    <span>界面宽度 1180px 以下会横向滚动，这是刻意保留真实密度。</span>
+  </div>
+
+  <h2 class="sect-h">三个方向的关键取值</h2>
+  <p class="sect-p">现有的 15 个 token 不够描述一套完整的视觉语言，提案把它扩到 28 个：颜色分了层级（页面 / 沉底 / 卡片 / 卡内），文字分了四级，圆角和字号也各自成了 token。换肤只覆盖这一层，布局代码一行不用动。</p>
+
+  <table class="cmp">
+    <tr>
+      <th></th>
+      <th>方向一 · 静默仪表</th>
+      <th>方向二 · 深空机架</th>
+      <th>方向三 · 暖白工程</th>
+    </tr>
+    <tr>
+      <td>一句话</td>
+      <td><b>不换基因，修层次。</b>留在飞牛的视觉家族里，把扁平补齐。</td>
+      <td><b>向设备靠拢。</b>NAS 本来就是机房里的黑盒子，深色更贴产品。</td>
+      <td><b>做自己的品牌。</b>米白纸感加石墨蓝，像工程图纸而不是后台模板。</td>
+    </tr>
+    <tr>
+      <td>页面底</td>
+      <td><span class="sw" style="background:#eef0f4"></span><span class="mono">#eef0f4</span></td>
+      <td><span class="sw" style="background:#0b0e13"></span><span class="mono">#0b0e13</span></td>
+      <td><span class="sw" style="background:#f4f1ea"></span><span class="mono">#f4f1ea</span></td>
+    </tr>
+    <tr>
+      <td>卡片面</td>
+      <td><span class="sw" style="background:#fff"></span><span class="mono">#ffffff</span> 配 #f7f8fa 内层</td>
+      <td><span class="sw" style="background:#131821"></span><span class="mono">#131821</span> 配 #0f141c 内层</td>
+      <td><span class="sw" style="background:#fffdf8"></span><span class="mono">#fffdf8</span> 配 #faf6ed 内层</td>
+    </tr>
+    <tr>
+      <td>主色</td>
+      <td><span class="sw" style="background:#2563eb"></span><span class="mono">#2563eb</span> 只在主按钮和选中态出现</td>
+      <td><span class="sw" style="background:#5aa2ff"></span><span class="mono">#5aa2ff</span> 蓝退为链接色，健康绿 #2fd39b 唱主角</td>
+      <td><span class="sw" style="background:#2f4058"></span><span class="mono">#2f4058</span> 石墨蓝，几乎不用彩色强调</td>
+    </tr>
+    <tr>
+      <td>描边与圆角</td>
+      <td>1px #e2e5ec，圆角 12 / 9 / 6px，靠内高光分层不靠阴影</td>
+      <td>1px rgba(255,255,255,.07)，圆角 10 / 8 / 5px，用面层差分层</td>
+      <td>1px #e0d8c9 <b>暖灰</b>，圆角 7 / 5 / 3px，更硬朗</td>
+    </tr>
+    <tr>
+      <td>状态标记</td>
+      <td>小圆点加文字，去掉整块底色，胶囊只在需要时才出现</td>
+      <td>全圆角胶囊配 12% 底色，深色下才看得见层次</td>
+      <td>方角细框标签，像仪表盘上的铭牌</td>
+    </tr>
+    <tr>
+      <td>数字</td>
+      <td>系统字体，tabular-nums，24px / 600</td>
+      <td>系统字体，tabular-nums，24px / 500，白色高对比</td>
+      <td><b>等宽字体</b>，23px，数字宽度恒定不跳动</td>
+    </tr>
+    <tr>
+      <td>适合</td>
+      <td>大多数用户，风险最低，和飞牛其他应用并排不违和</td>
+      <td>技术用户、夜间使用、和监控大屏天然统一</td>
+      <td>想要辨识度、不想再被说「仿牛管家」</td>
+    </tr>
+    <tr>
+      <td>代价</td>
+      <td>辨识度仍然不高，本质是同一套语言的精修</td>
+      <td>白天在飞牛桌面里偏突兀；打印、截图分享不友好</td>
+      <td>暖色底对色弱用户不友好，图表配色要重调</td>
+    </tr>
+  </table>
+
+  <h2 class="sect-h">如果选定，落地分四步</h2>
+  <div class="step">
+    <div><em>STEP 1</em><b>换 token 层</b><span>重写 style.css 开头的 :root，扩到 28 个变量，先不动任何规则。</span></div>
+    <div><em>STEP 2</em><b>收编硬编码</b><span>352 个色值里，#fff 出现 182 次、#86909c 84 次、#165dff 80 次，逐个换成变量。</span></div>
+    <div><em>STEP 3</em><b>重做组件</b><span>胶囊、进度条、表格行高、卡片内边距按新语言统一，动效参数跟着改。</span></div>
+    <div><em>STEP 4</em><b>全页校验</b><span>19 个页面加监控大屏逐页截图比对，重点看密集表格和窄屏。</span></div>
+  </div>
+
+</div>
+
+<script>
+  var seg = document.getElementById('seg');
+  var app = document.getElementById('app');
+  seg.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    seg.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); });
+    b.classList.add('on');
+    app.dataset.theme = b.dataset.t;
+  });
+
+  function rnd(seed) {
+    var s = seed * 9301 + 49297;
+    return function () { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  }
+
+  document.querySelectorAll('.spark').forEach(function (svg) {
+    var seed = +svg.dataset.seed, r = rnd(seed), v = 14, pts = [], i;
+    for (i = 0; i <= 48; i++) {
+      v += (r() - 0.48) * (seed === 4 ? 12 : 6);
+      v = Math.max(3, Math.min(30, v));
+      pts.push([i * (100 / 48), 34 - v]);
+    }
+    var line = pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ');
+    var area = '0,34 ' + line + ' 100,34';
+    svg.innerHTML =
+      '<polygon points="' + area + '" fill="currentColor" opacity="0.09"/>' +
+      '<polyline points="' + line + '" fill="none" stroke="currentColor" stroke-width="1.4" ' +
+      'stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+  });
+</script>
+</body>
+</html>
