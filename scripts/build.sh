@@ -39,13 +39,40 @@ echo "==> 打包"
 # 清掉历史单架构产物，避免混进包里
 rm -f app/bin/xiaofeiniu
 ls -lh app/bin/
-if [ -x "$FNPACK" ] || command -v "$FNPACK" >/dev/null 2>&1; then
-  "$FNPACK" build --nosign -d "$ROOT" || "$FNPACK" build -d "$ROOT"
-  # fnpack 固定按 appname 命名（com.yi.xiaofeiniu.fpk），交付前改成产品名
-  if [ -f "$ROOT/com.yi.xiaofeiniu.fpk" ]; then
-    mv -f "$ROOT/com.yi.xiaofeiniu.fpk" "$ROOT/XiaoFeiNiu.fpk"
-  fi
-  ls -lh "$ROOT"/*.fpk 2>/dev/null || true
-else
+if ! { [ -x "$FNPACK" ] || command -v "$FNPACK" >/dev/null 2>&1; }; then
   echo "找不到 fnpack，跳过打包（安装 fnpack 后用 FNPACK=/path/to/fnpack 重试）"
+  exit 0
 fi
+
+echo "==> 上架前自检"
+if [ -n "$PY" ]; then
+  # 有 FAIL 就停；只有警告时继续，但会打印出来
+  "$PY" scripts/preflight.py
+fi
+
+# 签名策略：有证书就签名（上架唯一认可的包），没证书才退回 --nosign，
+# 并且明确提示这个包不能提交。NOSIGN=1 可强制打调试包。
+SIGN_ARGS=""
+if [ "${NOSIGN:-0}" = "1" ]; then
+  SIGN_ARGS="--nosign"
+  echo "    ! NOSIGN=1：跳过签名，仅可用于本地调试，开发者中心不接受"
+elif "$FNPACK" cert status 2>/dev/null | grep -qi "not configured"; then
+  SIGN_ARGS="--nosign"
+  echo "    ! 本地没有开发者证书：本次产物是未签名调试包，不能提交上架"
+  echo "      申请证书后执行 fnpack cert import -key developer.key -crt developer.crt"
+else
+  echo "    使用本地开发者证书签名"
+fi
+
+"$FNPACK" build $SIGN_ARGS -d "$ROOT"
+# fnpack 固定按 appname 命名（com.yi.xiaofeiniu.fpk），交付前改成产品名
+if [ -f "$ROOT/com.yi.xiaofeiniu.fpk" ]; then
+  mv -f "$ROOT/com.yi.xiaofeiniu.fpk" "$ROOT/XiaoFeiNiu.fpk"
+fi
+
+if tar -tzf "$ROOT/XiaoFeiNiu.fpk" 2>/dev/null | grep -q "^META-INF/"; then
+  echo "    包类型：已签名（META-INF 完整，可提交上架）"
+else
+  echo "    包类型：未签名（无 META-INF，只能本地调试，不能提交上架）"
+fi
+ls -lh "$ROOT"/*.fpk 2>/dev/null || true
