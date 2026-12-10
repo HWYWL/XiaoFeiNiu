@@ -5164,3 +5164,107 @@ tr.sp-catfiles > td { padding: 0 12px 10px; background: #f7f9ff; border-bottom: 
 
 /* 页头标题不参与压缩：窄屏时长副标题先省略，别把标题挤成竖排 */
 .sf-host .sf-name { flex: none; white-space: nowrap; }
+
+/* ---------- 动效 ---------- */
+/* 基调：快（0.3 秒上下）、轻（位移不超过 9px）、不抢戏。
+   入场只在「切页」时播一次——app.js 的 animateIn() 给块编号（--i/--j/--k）并加
+   .page-enter，1.2 秒后撤掉，所以轮询把 innerHTML 整个重画时不会又晃一遍。
+   位移用 backwards 填充：动画结束后样式回到原值，悬停的 transform 才不会被盖住。 */
+
+:root {
+  --ease-out: cubic-bezier(.22, .61, .36, 1);
+  --ease-soft: cubic-bezier(.4, 0, .2, 1);
+}
+
+@keyframes xfn-up { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+@keyframes xfn-down { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes xfn-pop { from { opacity: 0; transform: scale(.965) translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes xfn-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes xfn-skel { 0% { background-position: 120% 0; } 100% { background-position: -40% 0; } }
+
+/* 整页入场 */
+.page-enter > * {
+  animation: xfn-up .36s var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+.page-enter > .sf-bar { animation-name: xfn-down; }
+
+/* 卡片 / 数据块：按出现顺序错开一点点 */
+.page-enter .sf-bar,
+.page-enter .card,
+.page-enter .stat,
+.page-enter .hx-tile,
+.page-enter .hx-mtr,
+.page-enter .hw-sec,
+.page-enter .rc-box,
+.page-enter .dk-table,
+.page-enter .nc-card {
+  animation: xfn-up .38s var(--ease-out) backwards;
+  animation-delay: calc(40ms + var(--j, 0) * 30ms);
+}
+.page-enter .sf-bar { animation-name: xfn-down; animation-delay: calc(var(--j, 0) * 30ms); }
+
+/* 表格行只淡入不位移：tr 上的 transform 在部分浏览器会掉帧 */
+.page-enter table.tb tbody tr,
+.page-enter .dk-tr,
+.page-enter .rc-row {
+  animation: xfn-fade .3s var(--ease-soft) backwards;
+  animation-delay: calc(90ms + var(--k, 0) * 16ms);
+}
+
+/* —— 交互反馈 —— */
+.btn, .sf-btn, .qd-ib {
+  transition: background-color .16s var(--ease-soft), border-color .16s var(--ease-soft),
+    color .16s var(--ease-soft), box-shadow .18s, transform .12s var(--ease-out);
+}
+.btn:not(:disabled):active, .sf-btn:not(:disabled):active, .qd-ib:not(:disabled):active { transform: scale(.97); }
+.btn-primary:hover { box-shadow: 0 3px 10px rgba(22, 93, 255, .22); }
+.btn-primary:active { box-shadow: 0 1px 4px rgba(22, 93, 255, .18); }
+
+.hx-tile, .hx-td-go, .qd-crow, .nc-tab, .chip, .qd-chip, .rc-more {
+  transition: background-color .16s var(--ease-soft), border-color .16s var(--ease-soft),
+    color .16s var(--ease-soft), box-shadow .2s, transform .16s var(--ease-out);
+}
+.hx-tile:hover, .hx-td-go:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 10px rgba(16, 24, 40, .07);
+}
+.hx-tile:active, .hx-td-go:active { transform: translateY(0) scale(.995); box-shadow: none; }
+
+/* 页签：下划线和文字颜色都缓一下，不闪 */
+.tab, .ts-tab, .qd-tab, .nc-tab { transition: color .18s var(--ease-soft), background-color .18s var(--ease-soft), border-bottom-color .2s var(--ease-soft); }
+.nav-item { transition: background-color .14s var(--ease-soft), color .14s var(--ease-soft), border-left-color .14s var(--ease-soft); }
+
+table.tb tbody tr { transition: background-color .14s var(--ease-soft); }
+
+/* 输入框聚焦：外发光比直接换边框色柔和 */
+.inp, .qd-input { transition: border-color .16s var(--ease-soft), box-shadow .18s var(--ease-soft); }
+.inp:focus, .qd-input:focus { box-shadow: 0 0 0 3px rgba(22, 93, 255, .12); }
+
+/* —— 弹窗 / 提示 —— */
+.mask { animation: xfn-fade .16s var(--ease-soft) both; }
+.modal { animation: xfn-pop .26s var(--ease-out) both; }
+.qd-modal { animation: xfn-fade .16s var(--ease-soft) both; }
+.qd-box { animation: xfn-pop .26s var(--ease-out) both; }
+
+.toast {
+  transition: opacity .18s var(--ease-soft), transform .24s var(--ease-out);
+}
+
+/* —— 切页骨架：整块流光扫过，比单纯呼吸更像"在干活" —— */
+.skel-bar, .skel-card, .skel-block {
+  background-image: linear-gradient(100deg, #eef0f4 0%, #f8f9fb 42%, #eef0f4 84%);
+  background-size: 220% 100%;
+  animation: xfn-skel 1.35s var(--ease-soft) infinite;
+}
+.skel-card, .skel-block { background-color: #fff; }
+
+/* 系统开了「减少动态效果」就一律不动，只留必要的颜色过渡 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

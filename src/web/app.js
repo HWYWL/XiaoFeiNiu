@@ -273,7 +273,7 @@ function pageFromHash() {
   return 'home';
 }
 
-async function render() {
+async function render(forceAnim) {
   clearInterval(S.timer);
   S.timer = null;
   pollStopAll();
@@ -282,13 +282,14 @@ async function render() {
   const fn = PAGES[page];
   // dataset.page 是"当前这一屏是谁"，页面里的异步回调靠它判断自己是否已被切走，
   // 否则慢请求回来时会把内容盖到别的页面上（看起来就像自动跳回首页）。
-  const switched = view.dataset.page !== page;
+  // forceAnim：脚本按需加载完成后会再渲染一次，这一趟也要重播入场，否则内容像"凭空出现"
+  const switched = forceAnim === true || view.dataset.page !== page;
   view.dataset.page = page;
   if (!fn && LAZY[page]) {
     /* 只有这一页用得到的脚本：进页面再取，取回来重新渲染 */
     view.innerHTML = skeleton(page);
     lazyLoad(LAZY[page])
-      .then(() => { if (S.page === page && PAGES[page]) render(); })
+      .then(() => { if (S.page === page && PAGES[page]) render(true); })
       .catch(() => {
         if (S.page !== page) return;
         view.innerHTML = '<div class="card"><div class="card-head"><b>页面脚本没加载出来</b></div>' +
@@ -300,7 +301,7 @@ async function render() {
     /* 脚本还没加载完就渲染时会出现这个：等一拍重试，而不是直接甩「页面不存在」 */
     if (NAV_FLAT.some((n) => n.id === page) && !S.retried) {
       S.retried = page;
-      setTimeout(() => { if (S.page === page) { S.retried = ''; render(); } }, 120);
+      setTimeout(() => { if (S.page === page) { S.retried = ''; render(true); } }, 120);
       return;
     }
     view.innerHTML = '<div class="card">页面不存在</div>';
@@ -309,12 +310,33 @@ async function render() {
   if (switched) view.innerHTML = skeleton(page);
   try {
     await fn(view);
+    if (view.dataset.page === page) animateIn(view);
   } catch (e) {
     if (view.dataset.page !== page) return;
     view.innerHTML = `<div class="card"><div class="row">${ico('alert', 16)}<b>页面加载失败</b></div>
       <div class="tiny muted" style="margin-top:8px">${esc(e.message)}</div>
       <button class="btn btn-sm" style="margin-top:12px" data-act="reload">重试</button></div>`;
   }
+}
+
+/* ---------------- 动效 ---------------- */
+/* 只在切页时播一次入场：给块编号，CSS 用 --i/--j/--k 做阶梯延迟；
+   1.2 秒后撤掉类，这样轮询把 innerHTML 整个重画时不会又从头晃一遍。
+   动效本身在 style.css 末尾的「动效」段，且尊重系统的"减少动态效果"。 */
+let animTimer = 0;
+const REDUCE_MOTION = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+function animateIn(view) {
+  if (REDUCE_MOTION && REDUCE_MOTION.matches) return;
+  view.classList.remove('page-enter');
+  void view.offsetWidth; // 强制重排，连续切回同一页也能重播
+  const tag = (list, prop, cap) => { for (let i = 0; i < list.length; i++) list[i].style.setProperty(prop, Math.min(i, cap)); };
+  tag(view.children, '--i', 8);
+  tag(view.querySelectorAll('.card, .stat, .hx-tile, .hx-mtr, .hw-sec, .rc-box, .dk-table, .nc-card, .sf-bar'), '--j', 10);
+  tag(view.querySelectorAll('table.tb tbody tr, .dk-tr, .rc-row'), '--k', 14);
+  view.classList.add('page-enter');
+  clearTimeout(animTimer);
+  animTimer = setTimeout(() => view.classList.remove('page-enter'), 1200);
 }
 
 // 切页瞬间先垫一层骨架，避免接口慢时白屏
@@ -375,8 +397,9 @@ PAGES.home = async (view) => {
     renderNav();
   };
   await load();
-  // 总览是整机状态，10 秒一拍足够；服务端那边也有几秒的缓存兜着
-  pollStart('home', 10000, async () => {
+  // 5 秒一拍：服务端那里总览是几毫秒的缓存命中，轮询本身不会再压 CPU；
+  // 标签页切到后台时这套会自己跳过（pollStart 里判断 document.hidden）
+  pollStart('home', 5000, async () => {
     if (busy || view.dataset.page !== 'home') return;
     busy = true;
     try { await load(); } catch (e) { /* 轮询失败保持上一帧 */ }
