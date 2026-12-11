@@ -5714,3 +5714,12 @@ table.tb tbody tr { transition: background-color .14s var(--ease-soft); }
   .tm-x { padding: 6px; }
   .tm-modal { max-width: none; }
 }
+
+/* 页头与主机列表分开：sf-bar 原本是「贴着下面一块面板」用的（只圆上角、
+   没有下边框），这里下面接的是独立卡片，所以补成完整一块并留出间距 */
+.tm-head { margin-bottom: 14px; }
+.tm-head .sf-bar { border-bottom: 1px solid var(--border); border-radius: var(--radius-card); }
+
+/* 内置本机：淡蓝底，一眼和普通主机区分开，且没有试连/编辑/删除 */
+.tm-host.own { border-color: var(--brand-line); background: linear-gradient(180deg, var(--brand-weak), var(--card) 78%); }
+.tm-badge.own { color: var(--brand); border-color: var(--brand-line); background: var(--card); }

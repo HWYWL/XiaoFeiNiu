@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -22,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -33,7 +35,8 @@ type SshHost struct {
 	Host       string `json:"host"`
 	Port       int    `json:"port"`
 	User       string `json:"user"`
-	Auth       string `json:"auth"` // password | key
+	Auth       string `json:"auth"`           // password | key | local
+	Kind       string `json:"kind,omitempty"` // 空=普通 SSH；local=面板所在设备，不开网络连接
 	Password   string `json:"password,omitempty"`
 	KeyPath    string `json:"key_path,omitempty"`
 	Passphrase string `json:"passphrase,omitempty"`
@@ -51,6 +54,7 @@ type SshHostView struct {
 	Port      int    `json:"port"`
 	User      string `json:"user"`
 	Auth      string `json:"auth"`
+	Kind      string `json:"kind,omitempty"`
 	KeyPath   string `json:"key_path,omitempty"`
 	Group     string `json:"group,omitempty"`
 	HasSecret bool   `json:"has_secret"`
@@ -61,21 +65,30 @@ type SshHostView struct {
 
 func (h SshHost) view() SshHostView {
 	has := false
-	if h.Auth == "key" {
+	if h.Kind == "local" {
+		has = true
+	} else if h.Auth == "key" {
 		has = h.KeyPath != ""
 	} else {
 		has = h.Password != ""
 	}
 	return SshHostView{
 		ID: h.ID, Name: h.Name, Host: h.Host, Port: h.Port, User: h.User,
-		Auth: h.Auth, KeyPath: h.KeyPath, Group: h.Group, HasSecret: has,
+		Auth: h.Auth, Kind: h.Kind, KeyPath: h.KeyPath, Group: h.Group, HasSecret: has,
 		HostKeyFP: h.HostKeyFP, LastUsed: h.LastUsed, CreatedAt: h.CreatedAt,
 	}
 }
 
+// 本机（面板所在设备）：不落盘、不能删，直接在本机开 shell，不需要密码
+var localHost = SshHost{
+	ID: "local", Kind: "local", Auth: "local",
+	Name: "本机", Host: "localhost", Port: 0, User: "root",
+}
+
 var (
-	sshMu    sync.RWMutex
-	sshHosts []SshHost
+	sshMu     sync.RWMutex
+	sshHosts  []SshHost
+	localUsed int64 // 本机终端上次使用时间（不落盘）
 )
 
 func loadSshHosts() {
@@ -85,6 +98,19 @@ func loadSshHosts() {
 	sshHosts = nil
 	if err == nil {
 		_ = json.Unmarshal(b, &sshHosts)
+	}
+	// 老版本可能把本机当普通主机存过盘，清掉，避免出现两条「本机」
+	kept := sshHosts[:0]
+	for _, h := range sshHosts {
+		if h.Kind == "local" || h.ID == localHost.ID {
+			continue
+		}
+		kept = append(kept, h)
+	}
+	sshHosts = kept
+	// 内置「本机」用真实主机名，卡片上一眼能认出是哪台
+	if name, e := os.Hostname(); e == nil && name != "" {
+		localHost.Host = name
 	}
 }
 
@@ -96,12 +122,16 @@ func saveSshHostsLocked() error {
 func sshHostList() []SshHost {
 	sshMu.RLock()
 	defer sshMu.RUnlock()
-	out := make([]SshHost, len(sshHosts))
-	copy(out, sshHosts)
+	out := make([]SshHost, 0, len(sshHosts)+1)
+	out = append(out, localHost)
+	out = append(out, sshHosts...)
 	return out
 }
 
 func sshHostByID(id string) (SshHost, bool) {
+	if id == localHost.ID {
+		return localHost, true
+	}
 	sshMu.RLock()
 	defer sshMu.RUnlock()
 	for _, h := range sshHosts {
@@ -148,6 +178,9 @@ func sshHostUpsert(in SshHost) (SshHost, error) {
 
 	sshMu.Lock()
 	defer sshMu.Unlock()
+	if in.ID == localHost.ID {
+		return in, errors.New("内置的「本机」不能修改")
+	}
 	if in.ID == "" {
 		in.ID = sshNewID(in)
 		in.CreatedAt = time.Now().Unix()
@@ -186,6 +219,9 @@ func sshHostUpsert(in SshHost) (SshHost, error) {
 }
 
 func sshHostDelete(id string) error {
+	if id == localHost.ID {
+		return errors.New("内置的「本机」不能删除")
+	}
 	sshMu.Lock()
 	defer sshMu.Unlock()
 	for i := range sshHosts {
@@ -197,15 +233,35 @@ func sshHostDelete(id string) error {
 	return errors.New("主机不存在")
 }
 
-func sshHostTouched(id string, fp string) {
+// 握手阶段只记主机指纹，不记「用过」——认证失败时不该把卡片刷成「刚刚」
+func sshHostRememberFP(id string, fp string) {
+	if fp == "" {
+		return
+	}
+	sshMu.Lock()
+	defer sshMu.Unlock()
+	for i := range sshHosts {
+		if sshHosts[i].ID == id {
+			if sshHosts[i].HostKeyFP != fp {
+				sshHosts[i].HostKeyFP = fp
+				_ = saveSshHostsLocked()
+			}
+			return
+		}
+	}
+}
+
+// 连上之后才更新时间戳
+func sshHostMarkUsed(id string) {
+	if id == localHost.ID {
+		atomic.StoreInt64(&localUsed, time.Now().Unix())
+		return
+	}
 	sshMu.Lock()
 	defer sshMu.Unlock()
 	for i := range sshHosts {
 		if sshHosts[i].ID == id {
 			sshHosts[i].LastUsed = time.Now().Unix()
-			if fp != "" {
-				sshHosts[i].HostKeyFP = fp
-			}
 			_ = saveSshHostsLocked()
 			return
 		}
@@ -274,35 +330,77 @@ func sshDial(h SshHost) (*ssh.Client, error) {
 			if h.HostKeyFP != "" && h.HostKeyFP != fp {
 				return fmt.Errorf("主机指纹变了（原来 %s，现在是 %s），可能换了机器或有中间人；确认无误后删除该主机重新添加", h.HostKeyFP, fp)
 			}
-			sshHostTouched(h.ID, fp)
+			sshHostRememberFP(h.ID, fp)
 			return nil
 		},
 	}
 	d := net.Dialer{Timeout: 10 * time.Second}
 	conn, err := d.Dial("tcp", addr)
 	if err != nil {
-		return nil, fmt.Errorf("连不上 %s：%v", addr, err)
+		return nil, friendSSHError(h, err)
 	}
 	c, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
 	if err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("SSH 握手失败：%v", err)
+		return nil, friendSSHError(h, err)
 	}
+	sshHostMarkUsed(h.ID)
 	return ssh.NewClient(c, chans, reqs), nil
+}
+
+// friendSSHError 把 x/crypto 的英文报错换成用户能照着做的说法。
+// 认证失败是最常见的：服务端允许密码、但账号或密码不对，原文只有
+// "ssh: unable to authenticate, attempted methods [none password]"，看不出来该改什么。
+func friendSSHError(h SshHost, err error) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	addr := net.JoinHostPort(h.Host, strconv.Itoa(h.Port))
+	switch {
+	case strings.Contains(msg, "unable to authenticate"),
+		strings.Contains(msg, "no supported methods remain"),
+		strings.Contains(msg, "permission denied"):
+		method := "密码"
+		if h.Auth == "key" {
+			method = "私钥"
+		}
+		return fmt.Errorf("认证被 %s 拒绝了：用户「%s」的%s不对，或者这台机器不允许该用户用%s登录。"+
+			"先确认端口没填错（现在是 %d），再点「编辑」把%s填对",
+			addr, h.User, method, method, h.Port, method)
+	case strings.Contains(msg, "handshake failed") && strings.Contains(msg, "no common algorithm"):
+		return fmt.Errorf("%s 的 SSH 版本太老（或太新），和当前客户端没有共同算法；升级对端的 OpenSSH 再试", addr)
+	case errors.Is(err, io.EOF):
+		return fmt.Errorf("%s 的 22 端口能通但握手被直接断开，通常是 SSH 服务没开或端口被别的服务占用", addr)
+	case strings.Contains(msg, "no route to host"):
+		return fmt.Errorf("到 %s 没有路由：检查地址、子网，以及面板所在设备能否访问这个网段", addr)
+	case strings.Contains(msg, "connection refused"):
+		return fmt.Errorf("%s 拒绝连接：SSH 服务没启动，或者端口填错了（现在是 %d）", addr, h.Port)
+	case strings.Contains(msg, "i/o timeout"), strings.Contains(msg, "timeout"):
+		return fmt.Errorf("连 %s 超时（10 秒没响应）：地址不通或被防火墙拦了", addr)
+	case strings.Contains(msg, "no such host"):
+		return fmt.Errorf("解析不了主机名「%s」：换成 IP，或者检查面板所在设备的 DNS", h.Host)
+	}
+	return err
 }
 
 /* ---------------- HTTP ---------------- */
 
 func apiSshHosts(w http.ResponseWriter, r *http.Request) {
 	list := sshHostList()
-	sort.SliceStable(list, func(i, j int) bool {
-		if list[i].LastUsed != list[j].LastUsed {
-			return list[i].LastUsed > list[j].LastUsed
+	// 本机固定第一位，其余按最近使用排
+	local := list[0]
+	local.LastUsed = atomic.LoadInt64(&localUsed)
+	rest := list[1:]
+	sort.SliceStable(rest, func(i, j int) bool {
+		if rest[i].LastUsed != rest[j].LastUsed {
+			return rest[i].LastUsed > rest[j].LastUsed
 		}
-		return list[i].Name < list[j].Name
+		return rest[i].Name < rest[j].Name
 	})
 	views := make([]SshHostView, 0, len(list))
-	for _, h := range list {
+	views = append(views, local.view())
+	for _, h := range rest {
 		views = append(views, h.view())
 	}
 	ok(w, map[string]any{"hosts": views, "max_sessions": termMaxSessions})
@@ -349,6 +447,11 @@ func apiSshTest(w http.ResponseWriter, r *http.Request) {
 	h, found := sshHostByID(in.ID)
 	if !found {
 		fail(w, errors.New("主机不存在"))
+		return
+	}
+	if h.Kind == "local" {
+		name, _ := os.Hostname()
+		ok(w, map[string]any{"ms": 0, "banner": "本机（" + name + "），不开网络连接", "fp": ""})
 		return
 	}
 	t0 := time.Now()

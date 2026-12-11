@@ -17,15 +17,19 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/creack/pty"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -206,6 +210,125 @@ func wsUpgrade(w http.ResponseWriter, r *http.Request) (*wsConn, error) {
 	return &wsConn{c: conn, br: rw.Reader, bw: rw.Writer}, nil
 }
 
+// termChan 把「远端 SSH PTY」和「本机 PTY」抹平成同一套读写/resize/等待
+type termChan struct {
+	readers []io.Reader
+	in      io.Writer
+	resize  func(cols, rows int) error
+	wait    func() int
+	close   func()
+}
+
+func openSshTerm(h SshHost, cols, rows int) (*termChan, error) {
+	cli, err := sshDial(h)
+	if err != nil {
+		return nil, err
+	}
+	sess, err := cli.NewSession()
+	if err != nil {
+		cli.Close()
+		return nil, fmt.Errorf("开会话失败：%v", err)
+	}
+	modes := ssh.TerminalModes{
+		ssh.ECHO:          1,
+		ssh.TTY_OP_ISPEED: 14400,
+		ssh.TTY_OP_OSPEED: 14400,
+	}
+	if err := sess.RequestPty("xterm-256color", rows, cols, modes); err != nil {
+		sess.Close()
+		cli.Close()
+		return nil, fmt.Errorf("申请 PTY 失败：%v", err)
+	}
+	stdin, err := sess.StdinPipe()
+	if err != nil {
+		sess.Close()
+		cli.Close()
+		return nil, err
+	}
+	stdout, _ := sess.StdoutPipe()
+	stderr, _ := sess.StderrPipe()
+	if err := sess.Shell(); err != nil {
+		sess.Close()
+		cli.Close()
+		return nil, fmt.Errorf("启动 shell 失败：%v", err)
+	}
+	tc := &termChan{
+		readers: []io.Reader{stdout, stderr},
+		in:      stdin,
+		resize:  func(c, r int) error { return sess.WindowChange(r, c) },
+		wait: func() int {
+			if err := sess.Wait(); err != nil {
+				var ee *ssh.ExitError
+				if errors.As(err, &ee) {
+					return ee.ExitStatus()
+				}
+				return -1
+			}
+			return 0
+		},
+		close: func() { sess.Close(); cli.Close() },
+	}
+	return tc, nil
+}
+
+// 本机终端：直接在本机开一个 PTY 跑 $SHELL，不经过网络、不需要密码。
+// 面板本身以 root 运行，所以这就是一个 root shell —— 和「面板能在本机做什么」的能力一致。
+func openLocalTerm(cols, rows int) (*termChan, error) {
+	shell := strings.TrimSpace(os.Getenv("SHELL"))
+	if shell == "" {
+		shell = "/bin/bash"
+	}
+	if _, err := os.Stat(shell); err != nil {
+		shell = "/bin/sh"
+	}
+	cmd := exec.Command(shell)
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+	// 起手目录优先 $HOME，其次 root 的家目录，都没有就落在 /（systemd 环境下 HOME 常常是空的）
+	if dir := os.Getenv("HOME"); dir != "" {
+		cmd.Dir = dir
+	} else if home, err := os.UserHomeDir(); err == nil && home != "" {
+		cmd.Dir = home
+	} else if os.Getuid() == 0 {
+		if _, err := os.Stat("/root"); err == nil {
+			cmd.Dir = "/root"
+		}
+	}
+	f, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)})
+	if err != nil {
+		return nil, fmt.Errorf("本机开 shell 失败：%v", err)
+	}
+	return &termChan{
+		readers: []io.Reader{f},
+		in:      f,
+		resize:  func(c, r int) error { return pty.Setsize(f, &pty.Winsize{Rows: uint16(r), Cols: uint16(c)}) },
+		wait: func() int {
+			err := cmd.Wait()
+			if err == nil {
+				return 0
+			}
+			var ee *exec.ExitError
+			if errors.As(err, &ee) {
+				return ee.ExitCode()
+			}
+			return -1
+		},
+		close: func() {
+			_ = f.Close()
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+		},
+	}, nil
+}
+
+func openTerm(h SshHost, cols, rows int) (*termChan, error) {
+	if h.Kind == "local" {
+		sshHostMarkUsed(h.ID)
+		return openLocalTerm(cols, rows)
+	}
+	return openSshTerm(h, cols, rows)
+}
+
 // apiTermWS 一次连接就是一条终端；断线即会话结束，不做断线重连（远端 shell 已随连接销毁）
 func apiTermWS(w http.ResponseWriter, r *http.Request) {
 	hostID := r.URL.Query().Get("host")
@@ -231,7 +354,7 @@ func apiTermWS(w http.ResponseWriter, r *http.Request) {
 
 	// 先连再升级：失败时能用普通 HTTP 状态码把原因说清楚，
 	// 升级之后再报错就只剩一条不透明的关闭帧
-	cli, err := sshDial(h)
+	tc, err := openTerm(h, cols, rows)
 	if err != nil {
 		http.Error(w, err.Error(), 502)
 		return
@@ -239,57 +362,22 @@ func apiTermWS(w http.ResponseWriter, r *http.Request) {
 
 	ws, err := wsUpgrade(w, r)
 	if err != nil {
-		cli.Close()
+		tc.close()
 		return
 	}
 	atomic.AddInt32(&termActive, 1)
 	defer atomic.AddInt32(&termActive, -1)
-	defer cli.Close()
-
-	sess, err := cli.NewSession()
-	if err != nil {
-		_ = ws.writeJSON(map[string]any{"type": "error", "msg": "开会话失败：" + err.Error()})
-		ws.c.Close()
-		return
-	}
-
-	modes := ssh.TerminalModes{
-		ssh.ECHO:          1,
-		ssh.TTY_OP_ISPEED: 14400,
-		ssh.TTY_OP_OSPEED: 14400,
-	}
-	if err := sess.RequestPty("xterm-256color", rows, cols, modes); err != nil {
-		_ = ws.writeJSON(map[string]any{"type": "error", "msg": "申请 PTY 失败：" + err.Error()})
-		sess.Close()
-		ws.c.Close()
-		return
-	}
-	stdin, err := sess.StdinPipe()
-	if err != nil {
-		_ = ws.writeJSON(map[string]any{"type": "error", "msg": err.Error()})
-		sess.Close()
-		ws.c.Close()
-		return
-	}
-	stdout, _ := sess.StdoutPipe()
-	stderr, _ := sess.StderrPipe()
-	if err := sess.Shell(); err != nil {
-		_ = ws.writeJSON(map[string]any{"type": "error", "msg": "启动 shell 失败：" + err.Error()})
-		sess.Close()
-		ws.c.Close()
-		return
-	}
+	defer tc.close()
 
 	var once sync.Once
 	stop := func() {
 		once.Do(func() {
-			sess.Close()
-			cli.Close()
+			tc.close()
 			ws.c.Close()
 		})
 	}
 
-	// 远端输出 → 浏览器
+	// 输出 → 浏览器
 	pump := func(rd io.Reader, sz int) {
 		buf := make([]byte, sz)
 		for {
@@ -305,19 +393,21 @@ func apiTermWS(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	go pump(stdout, 16<<10)
-	go pump(stderr, 4<<10)
+	for i, rd := range tc.readers {
+		sz := 16 << 10
+		if i > 0 {
+			sz = 4 << 10
+		}
+		go pump(rd, sz)
+	}
 
 	// 心跳：空闲终端靠它把读 deadline 顶回去，否则 90 秒就被当成断了
 	go func() {
 		t := time.NewTicker(25 * time.Second)
 		defer t.Stop()
-		for {
-			select {
-			case <-t.C:
-				if err := ws.write(0x9, nil); err != nil {
-					return
-				}
+		for range t.C {
+			if err := ws.write(0x9, nil); err != nil {
+				return
 			}
 		}
 	}()
@@ -331,7 +421,7 @@ func apiTermWS(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if op == 0x2 {
-				if _, err := stdin.Write(data); err != nil {
+				if _, err := tc.in.Write(data); err != nil {
 					stop()
 					return
 				}
@@ -346,20 +436,12 @@ func apiTermWS(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if m.Type == "resize" && m.Cols >= 20 && m.Rows >= 5 {
-				_ = sess.WindowChange(m.Rows, m.Cols)
+				_ = tc.resize(m.Cols, m.Rows)
 			}
 		}
 	}()
 
-	code := 0
-	if err := sess.Wait(); err != nil {
-		var ee *ssh.ExitError
-		if errors.As(err, &ee) {
-			code = ee.ExitStatus()
-		} else {
-			code = -1
-		}
-	}
+	code := tc.wait()
 	_ = ws.writeJSON(map[string]any{"type": "exit", "code": code})
 	_ = ws.write(0x8, nil)
 	stop()

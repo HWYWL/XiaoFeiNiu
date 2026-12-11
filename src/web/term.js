@@ -16,19 +16,25 @@ function tmAgo(ts) {
 }
 
 function tmCard(h) {
-  const auth = h.auth === 'key' ? '私钥' : '密码';
-  return `<div class="tm-host">
-    <div class="tm-h-name">${ico('terminal', 14)}${esc(h.name)}
-      <span class="tm-badge">${auth}${h.has_secret ? '' : ' · 缺凭据'}</span></div>
-    <div class="tm-h-addr">${esc(h.user)}@${esc(h.host)}:${h.port}</div>
-    <div class="tm-h-foot">
-      <span class="tiny muted">${esc(tmAgo(h.last_used))}${h.group ? ' · ' + esc(h.group) : ''}</span>
-      <span class="tm-h-acts">
-        <button class="btn btn-sm btn-primary" data-act="tm-conn" data-id="${esc(h.id)}">连接</button>
+  const own = h.kind === 'local';
+  const auth = own ? '内置' : (h.auth === 'key' ? '私钥' : '密码') + (h.has_secret ? '' : ' · 缺凭据');
+  const addr = own ? `面板所在设备 · 直接以 ${h.user} 执行`
+    : `${h.user}@${h.host}:${h.port}`;
+  const foot = own ? '无需账号密码，断开只关这条终端'
+    : tmAgo(h.last_used) + (h.group ? ' · ' + h.group : '');
+  const acts = own
+    ? `<button class="btn btn-sm btn-primary" data-act="tm-conn" data-id="${esc(h.id)}">连接</button>`
+    : `<button class="btn btn-sm btn-primary" data-act="tm-conn" data-id="${esc(h.id)}">连接</button>
         <button class="btn btn-sm" data-act="tm-test" data-id="${esc(h.id)}" title="试连一次">试连</button>
         <button class="btn btn-sm" data-act="tm-edit" data-id="${esc(h.id)}" title="编辑">${ico('settings', 12)}</button>
-        <button class="btn btn-sm" data-act="tm-del" data-id="${esc(h.id)}" title="删除">${ico('trash', 12)}</button>
-      </span>
+        <button class="btn btn-sm" data-act="tm-del" data-id="${esc(h.id)}" title="删除">${ico('trash', 12)}</button>`;
+  return `<div class="tm-host${own ? ' own' : ''}">
+    <div class="tm-h-name">${ico('terminal', 14)}${esc(h.name)}
+      <span class="tm-badge${own ? ' own' : ''}">${auth}</span></div>
+    <div class="tm-h-addr">${esc(addr)}</div>
+    <div class="tm-h-foot">
+      <span class="tiny muted">${esc(foot)}</span>
+      <span class="tm-h-acts">${acts}</span>
     </div>
   </div>`;
 }
@@ -130,12 +136,14 @@ async function tmSave(id) {
 
 /* ---------------- 终端 ---------------- */
 function tmShellHTML(h) {
+  const own = h.kind === 'local';
+  const addr = own ? `本机 · ${h.user}@${h.host}` : `${h.user}@${h.host}:${h.port}`;
   return `<div class="tm-shell">
     <div class="tm-bar">
       <span class="tm-dot" id="tmDot"></span>
       <span class="tm-st" id="tmState">连接中…</span>
       <span class="tm-t">${esc(h.name)}</span>
-      <span class="tm-a">${esc(h.user)}@${esc(h.host)}:${h.port}</span>
+      <span class="tm-a">${esc(addr)}</span>
       <span class="tm-bar-acts">
         <button class="btn btn-sm" data-act="tm-copy">复制选中</button>
         <button class="btn btn-sm" data-act="tm-fit" title="重新贴合窗口">重排</button>
@@ -288,8 +296,9 @@ function tmTeardown() {
 /* ---------------- 页面 ---------------- */
 PAGES.term = async (view) => {
   tmTeardown();
-  view.innerHTML = pageHead('SSH 终端', '从面板直连远端 shell，凭据只留在本机', 
-    `<button class="btn btn-primary" data-act="tm-new">${ico('plus', 13)}新增主机</button>`) +
+  // 页头单独包一层：下面的主机卡片要有间距，不能和标题栏贴在一起
+  view.innerHTML = `<div class="tm-head">${pageHead('SSH 终端', '从面板直连远端 shell，凭据只留在本机',
+    `<button class="btn btn-primary" data-act="tm-new">${ico('plus', 13)}新增主机</button>`)}</div>` +
     '<div id="tmBody"></div>';
   await tmRenderList();
 };
