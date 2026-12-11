@@ -1,5 +1,5 @@
 appname               = com.yi.xiaofeiniu
-version               = 1.11.7
+version               = 1.12.0
 display_name          = 小肥牛面板
 desc                  = 小肥牛面板（XiaoFeiNiu Panel）是飞牛 fnOS 上的一站式系统管家：首页总览、一键体检、威胁防护、网络连接与网络工具、服务进程、通知中心、硬盘存储、硬件信息、Docker、快捷桌面、应用商店、系统清理、空间分析、访问总览与内网穿透，全部数据取自本机，不外传。
 platform              = all
@@ -14,4 +14,4 @@ service_port          = 38090
 checkport             = true
 ctl_stop              = true
 os_min_version        = 1.1.3100
-changelog             = 应用中心详情页的「开发者」「发布者」两个名字都指向项目开源地址。此前填的是个人主页 github.com/HWYWL，点开看不到源码和发版记录；现在两处都直达 github.com/HWYWL/XiaoFeiNiu，与面板「关于产品」里的开源入口一致。功能与 1.11.6 相同。
+changelog             = 远程访问新增 SSH 终端，排在「访问总览」和「公网直连」之间：填地址、账号和密码（或私钥路径）就能在面板里直接开远端 shell，支持随窗口自动改行列、复制选中、多主机管理与一键试连，同时最多 8 个会话。凭据只写本机的 ssh_hosts.json（权限 0600，仅 root 可读），页面永远拿不到明文；首次连接会登记主机指纹，指纹变了直接拒绝，防中间人。终端组件按需加载，不进首屏。

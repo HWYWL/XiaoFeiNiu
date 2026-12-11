@@ -40,6 +40,7 @@ func main() {
 	loadDkOps()
 	loadNotify()
 	loadSecState()
+	loadSshHosts()
 	initCheckCache()
 	startSampler()
 	startWatcher()
@@ -72,6 +73,8 @@ func main() {
 
 	mux := http.NewServeMux()
 	registerAPI(mux)
+	// 终端走 WebSocket，不能套 h() 那层 JSON 头，单独挂
+	registerTermRoutes(mux)
 
 	static, err := fs.Sub(webFS, "web")
 	if err != nil {
@@ -301,6 +304,10 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/remote/tunnels", apiRemoteTunnels)
 	h("/api/remote/cert/export", apiRemoteCertExport)
 	h("/api/remote/ip/refresh", apiRemoteIPRefresh)
+	h("/api/ssh/hosts", apiSshHosts)
+	h("/api/ssh/host/save", apiSshHostSave)
+	h("/api/ssh/host/delete", apiSshHostDelete)
+	h("/api/ssh/test", apiSshTest)
 	h("/api/about", apiAbout)
 }
 

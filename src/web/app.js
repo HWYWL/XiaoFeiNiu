@@ -146,6 +146,7 @@ const NAV = [
   ] },
   { group: '远程访问', items: [
     { id: 'remote', name: '访问总览', ico: 'gauge' },
+    { id: 'term', name: 'SSH 终端', ico: 'terminal' },
     { id: 'cert', name: '公网直连', ico: 'link' },
     { id: 'proxy', name: '内网穿透', ico: 'tunnel' },
   ] },
@@ -413,6 +414,9 @@ async function render(forceAnim) {
   // 否则慢请求回来时会把内容盖到别的页面上（看起来就像自动跳回首页）。
   // forceAnim：脚本按需加载完成后会再渲染一次，这一趟也要重播入场，否则内容像"凭空出现"
   const switched = forceAnim === true || view.dataset.page !== page;
+  // 终端页离开时必须拆掉 xterm 与 WebSocket：否则人走了会话还在远端跑着，
+  // 回来又是一个新的，旧的那个永远占着一条连接。
+  if (view.dataset.page === 'term' && page !== 'term' && typeof tmTeardown === 'function') tmTeardown();
   view.dataset.page = page;
   if (!fn && LAZY[page]) {
     /* 只有这一页用得到的脚本：进页面再取，取回来重新渲染 */
