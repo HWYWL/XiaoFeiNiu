@@ -5,13 +5,21 @@ let RM = null;
 let rmAt = 0;
 let rmRetryTimer = null;
 
-/* 公网 IP 是后台探测的：首屏可能还没回来，3 秒后自动补一次 */
-function rmRetryWan(page) {
+/* 公网 IP 是后台探测的：首屏可能还没回来，3 秒后补，最多补 2 次。
+   只重画 #rmBody（rmPaint），不借全局 render()：后者开头就 clearInterval(S.timer)
+   + pollStopAll() 再整块重建 #view，3 秒来这么一下会闪、丢滚动与展开状态、掐掉页面轮询。 */
+let rmWanTries = 0;
+function rmRetryWan(page, fresh) {
   clearTimeout(rmRetryTimer);
+  if (fresh) rmWanTries = 0;
+  if (rmWanTries >= 2) return;
   rmRetryTimer = setTimeout(async () => {
-    if (!rmGuard(page)) return;
+    rmWanTries++;
+    if (!rmGuard(page)) return;      // 用户已经切走：连请求都不要发
     const d = await rmLoad(true);
-    if (d && (d.wan || {}).v4 && rmGuard(page)) render();
+    if (!rmGuard(page)) return;      // 请求回来时页面已经换了：不许写 DOM
+    if (d && (d.wan || {}).v4) rmPaint(d);
+    else rmRetryWan(page);           // 还没探到，再来一次（受上面的上限约束）
   }, 3000);
 }
 
@@ -142,13 +150,8 @@ function rmCertTable(certs) {
 
 /* ---------------- 访问总览 ---------------- */
 
-PAGES.remote = async (view) => {
-  const page = 'remote';
-  view.innerHTML = pageHead('访问总览', '从外面怎么进来：公网 IP、域名、证书、反向代理、穿透', '') +
-    `<div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body" id="rmBody">
-      <div class="empty">正在读网关与访问日志…</div></div></div>`;
-  const d = await rmLoad();
-  if (!rmGuard(page)) return;
+/* 只重画 #rmBody 这一块。3 秒补公网 IP 时用它，而不是全局 render()。 */
+function rmPaint(d) {
   const box = $('#rmBody');
   if (!box) return;
   const gw = d.gateway || {};
@@ -207,7 +210,17 @@ PAGES.remote = async (view) => {
         <div><span>主机名</span><b>${esc(d.hostname || '—')}</b></div>
       </div>
     </div></div>`;
-  if (!wan.v4) rmRetryWan(page);
+}
+
+PAGES.remote = async (view) => {
+  const page = 'remote';
+  view.innerHTML = pageHead('访问总览', '从外面怎么进来：公网 IP、域名、证书、反向代理、穿透', '') +
+    `<div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body" id="rmBody">
+      <div class="empty">正在读网关与访问日志…</div></div></div>`;
+  const d = await rmLoad();
+  if (!rmGuard(page)) return;
+  rmPaint(d);
+  if (!(d.wan || {}).v4) rmRetryWan(page, true);
 };
 
 /* ---------------- 公网直连 ---------------- */
