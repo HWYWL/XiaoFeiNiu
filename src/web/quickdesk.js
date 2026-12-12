@@ -236,8 +236,10 @@ function qdPaint() {
     else sub.textContent = '飞牛桌面上的自定义图标都在这儿管';
   }
 
+  // 桌面图标读的是飞牛桌面的数据库，写操作同样要系统权限：出错时除了重试，
+  // 再给一个「去飞牛桌面」的深链，别让用户停在一条报错上。
   const errBar = st.err ? `<div class="qd-err">${ico('alert', 15)}<span class="qd-err-t">${esc(st.err)}</span>
-      <button class="qd-btn" data-act="qd-reload" ${st.loading ? 'disabled' : ''}>${st.loading ? '重试中…' : '重试'}</button></div>` : '';
+      <button class="qd-btn" data-act="qd-reload" ${st.loading ? 'disabled' : ''}>${st.loading ? '重试中…' : '重试'}</button>${fnBtn('desktop')}</div>` : '';
 
   let body = '';
   if (st.loading && !st.items.length) {

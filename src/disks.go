@@ -1,14 +1,18 @@
 package main
 
 import (
-	"net/http"
 	"bufio"
+	"context"
+	"encoding/json"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 )
 
 type DiskUsage struct {
@@ -23,18 +27,22 @@ type DiskUsage struct {
 }
 
 type DiskDev struct {
-	Name       string  `json:"name"`
-	Model      string  `json:"model"`
-	Serial     string  `json:"serial"`
-	Size       uint64  `json:"size"`
-	Rotational bool    `json:"rotational"`
-	Kind       string  `json:"kind"`
-	Temp       float64 `json:"temp"`
-	Health     string  `json:"health"`
-	HealthNote string  `json:"health_note"`
-	Wear       string  `json:"wear"`
-	Mounts     string  `json:"mounts"`
-	FSType     string  `json:"fstype"`
+	Name       string      `json:"name"`
+	Model      string      `json:"model"`
+	Vendor     string      `json:"vendor"`
+	Rev        string      `json:"rev"`
+	Serial     string      `json:"serial"`
+	Bus        string      `json:"bus"`
+	Size       uint64      `json:"size"`
+	Rotational bool        `json:"rotational"`
+	Kind       string      `json:"kind"`
+	Temp       float64     `json:"temp"`
+	Health     string      `json:"health"`
+	HealthNote string      `json:"health_note"`
+	Wear       string      `json:"wear"`
+	Mounts     string      `json:"mounts"`
+	FSType     string      `json:"fstype"`
+	Smart      *SmartProbe `json:"smart,omitempty"`
 }
 
 var realFS = map[string]bool{
@@ -201,6 +209,20 @@ func diskDevices() []DiskDev {
 		if b, err := os.ReadFile(filepath.Join(base, "device/serial")); err == nil {
 			d.Serial = strings.TrimSpace(string(b))
 		}
+		// 厂商 / 固件版本：SATA、USB 桥接盒都会把厂商标识写在这里，eMMC 没有
+		if b, err := os.ReadFile(filepath.Join(base, "device/vendor")); err == nil {
+			d.Vendor = strings.TrimSpace(string(b))
+		}
+		for _, f := range []string{"device/rev", "device/firmware_rev"} {
+			if b, err := os.ReadFile(filepath.Join(base, f)); err == nil {
+				if s := strings.TrimSpace(string(b)); s != "" {
+					d.Rev = s
+					break
+				}
+			}
+		}
+		// 总线类型用 sysfs 真实路径判断（nvme / mmc / usb / ata / scsi），比猜设备名前缀可靠
+		d.Bus = stInterface(name)
 		// eMMC 寿命（JEDEC 0x01-0x0A → 10%-100%，0x0B 表示超出额定寿命）
 		for _, f := range []string{"device/life_time", "device/health"} {
 			if b, err := os.ReadFile(filepath.Join(base, f)); err == nil {
@@ -208,13 +230,14 @@ func diskDevices() []DiskDev {
 				if f == "device/life_time" {
 					parts := strings.Fields(raw)
 					if len(parts) >= 2 {
-						if v, err := strconv.ParseUint(parts[1], 16, 8); err == nil {
+						if v, ok := parseJEDEC(parts[1]); ok {
 							if v >= 0x0B {
 								d.Wear = "已超出额定寿命"
 								d.HealthNote = "eMMC 写入寿命已耗尽，建议尽快备份重要数据"
 							} else if v >= 0x01 && v <= 0x0A {
 								pct := int(v) * 10
-								d.Wear = strconv.Itoa(pct) + "% 寿命已用"
+								// JEDEC 是区间值：0x01 = 已用 0–10%，0x02 = 10–20%…
+								d.Wear = "已用 " + strconv.Itoa(pct-10) + "–" + strconv.Itoa(pct) + "%"
 								if pct >= 80 {
 									d.HealthNote = "eMMC 寿命消耗较高"
 								}
@@ -225,7 +248,7 @@ func diskDevices() []DiskDev {
 			}
 		}
 		if b, err := os.ReadFile(filepath.Join(base, "device/pre_eol_info")); err == nil {
-			if v, err := strconv.ParseUint(strings.TrimSpace(string(b)), 16, 8); err == nil && v > 1 {
+			if v, ok := parseJEDEC(string(b)); ok && v > 1 {
 				d.HealthNote = "eMMC 已进入寿命预警状态"
 			}
 		}
@@ -259,6 +282,17 @@ func diskDevices() []DiskDev {
 		} else {
 			d.Health = "ok"
 		}
+		// SMART 是实测结论：读得到就给属性，读不到就把原因写清楚（前端据此决定显示什么）
+		if sm := smartProbeOf(name); sm != nil {
+			d.Smart = sm
+			if sm.OK && sm.Health == "fail" {
+				d.Health = "warn"
+				d.HealthNote = "SMART 自检失败"
+			}
+			if sm.OK && d.Temp == 0 && sm.Temp > 0 {
+				d.Temp = sm.Temp
+			}
+		}
 		out = append(out, d)
 	}
 	if len(out) == 0 {
@@ -283,6 +317,135 @@ func blockTemp(name string) float64 {
 		}
 	}
 	return round2(max)
+}
+
+// parseJEDEC 解析 eMMC 的 JEDEC 字节（sysfs 里是 "0x01 0x01" 这种带前缀的十六进制）
+func parseJEDEC(s string) (uint64, bool) {
+	s = strings.TrimSpace(strings.ToLower(s))
+	s = strings.TrimPrefix(s, "0x")
+	if s == "" {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(s, 16, 8)
+	if err != nil {
+		return 0, false
+	}
+	return v, true
+}
+
+/* ---------------- SMART 实测结论 ----------------
+ *
+ * 飞牛上应用以包用户运行（uid≠0），SMART 大概率读不到，但「读不到」有三种完全不同的
+ * 原因，前端要能分开说：设备根本没有 SMART 通道（eMMC/MMC）、没有 CAP_SYS_RAWIO、
+ * USB 桥接芯片不认。这里跑一次 smartctl -a -j 拿到真实原因，并缓存 10 分钟
+ * ——硬件页会反复打开，不能每次都去戳一遍磁盘。
+ */
+
+type SmartProbe struct {
+	OK      bool    `json:"ok"`     // 真的读到了 SMART 结构
+	Msg     string  `json:"msg"`    // 读不到时的人话原因（读到了为空）
+	Health  string  `json:"health"` // ok / fail / ""（未知）
+	Temp    float64 `json:"temp"`
+	PowerOn int     `json:"power_on"` // 小时
+	At      string  `json:"at"`
+}
+
+var (
+	smartMu     sync.Mutex
+	smartCache  = map[string]SmartProbe{}
+	smartExpire = map[string]time.Time{}
+	smartTTL    = 10 * time.Minute
+)
+
+// smartWhy 把 smartctl 的原始一句翻成中文，翻不了就原样返回（带设备名的那半截去掉）
+func smartWhy(msg string) string {
+	m := strings.TrimSpace(msg)
+	if i := strings.Index(m, ": "); i >= 0 && strings.HasPrefix(m, "/dev/") {
+		m = strings.TrimSpace(m[i+2:])
+	}
+	low := strings.ToLower(m)
+	switch {
+	case m == "":
+		return "smartctl 没有返回任何数据"
+	case strings.Contains(low, "unable to detect device type"):
+		return "这块是 eMMC/MMC 设备，smartctl 没有对应的读取通道"
+	case strings.Contains(low, "permission denied"), strings.Contains(low, "operation not permitted"):
+		return "读 SMART 需要 root（CAP_SYS_RAWIO），应用用户拿不到"
+	case strings.Contains(low, "unknown usb bridge"), strings.Contains(low, "usb bridge"):
+		return "USB 硬盘盒的桥接芯片不被 smartctl 识别"
+	case strings.Contains(low, "unsupported"), strings.Contains(low, "not supported"):
+		return "这块盘不支持标准 SMART"
+	}
+	return m
+}
+
+func smartProbeOf(name string) *SmartProbe {
+	if name == "" {
+		return nil
+	}
+	now := time.Now()
+	smartMu.Lock()
+	if t, ok := smartExpire[name]; ok && now.Before(t) {
+		v := smartCache[name]
+		smartMu.Unlock()
+		return &v
+	}
+	smartMu.Unlock()
+
+	p := SmartProbe{At: now.Format("15:04:05")}
+	if _, err := exec.LookPath("smartctl"); err != nil {
+		p.Msg = "系统没有 smartctl（smartmontools），读不到 SMART"
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		out, _ := exec.CommandContext(ctx, "smartctl", "-a", "-j", "/dev/"+name).Output()
+		cancel()
+		var raw struct {
+			SmartStatus *struct {
+				Passed bool `json:"passed"`
+			} `json:"smart_status"`
+			Temperature struct {
+				Current int `json:"current"`
+			} `json:"temperature"`
+			PowerOnTime struct {
+				Hours int `json:"hours"`
+			} `json:"power_on_time"`
+			Smartctl struct {
+				Messages []struct {
+					String string `json:"string"`
+				} `json:"messages"`
+			} `json:"smartctl"`
+		}
+		if len(strings.TrimSpace(string(out))) == 0 || json.Unmarshal(out, &raw) != nil {
+			p.Msg = "smartctl 没有返回可解析的数据"
+		} else if raw.SmartStatus == nil {
+			// 没有 smart_status 就是没读到，不是「自检失败」——别把 eMMC 报成坏盘
+			var msgs []string
+			for _, m := range raw.Smartctl.Messages {
+				if s := strings.TrimSpace(m.String); s != "" {
+					msgs = append(msgs, s)
+				}
+			}
+			if len(msgs) == 0 {
+				p.Msg = "smartctl 认不出这块设备，没有 SMART 数据"
+			} else {
+				p.Msg = smartWhy(msgs[0])
+			}
+		} else {
+			p.OK = true
+			p.Health = "fail"
+			if raw.SmartStatus.Passed {
+				p.Health = "ok"
+			}
+			p.Temp = float64(raw.Temperature.Current)
+			p.PowerOn = raw.PowerOnTime.Hours
+		}
+	}
+
+	smartMu.Lock()
+	smartCache[name] = p
+	smartExpire[name] = now.Add(smartTTL)
+	smartMu.Unlock()
+	return &p
 }
 
 type SmartInfo struct {

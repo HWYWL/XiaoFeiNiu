@@ -404,11 +404,16 @@ function capEmptyHTML(page) {
   const c = capOf(page);
   const w = CAP_WHY[(c && c.key) || 'root'] || CAP_WHY.root;
   const name = (NAV_FLAT.find((n) => n.id === page) || {}).name || page;
+  /* 快捷桌面写的是飞牛桌面图标，页面上没有任何一处能改成；这里给一个去飞牛的按钮，
+     别让用户读完原因就卡住。fnlink.js 是老缓存时可能没加载，兜一层别把整页搞挂。 */
+  const go = (c && c.key === 'root' && page === 'quickdesk' && typeof fnBtn === 'function')
+    ? fnBtn('desktop', '打开飞牛桌面')
+    : '';
   return `<div class="perm-empty card">
     <div class="perm-empty-ico">${ico('key')}</div>
     <div class="perm-empty-t">${esc(name)} · ${esc(w.title)}</div>
     <div class="perm-empty-b">${esc(w.why)}</div>
-    <div class="perm-empty-h"><b>怎么办：</b>${esc(w.how)}</div>
+    <div class="perm-empty-h"><b>怎么办：</b>${esc(w.how)} ${go}</div>
   </div>`;
 }
 

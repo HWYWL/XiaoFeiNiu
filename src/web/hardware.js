@@ -19,6 +19,7 @@ const HW_ICO = {
   sensor: '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0"/>',
   coin: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
   usb: '<circle cx="10" cy="7" r="1"/><circle cx="4" cy="20" r="1"/><path d="M4.7 19.3 19 5"/><path d="m21 3-3 1 2 2Z"/><path d="M9.3 7.7 5 12l2 5"/><path d="m10 14 5 2 3.5-3.5"/><path d="m18 12 1-1 1 1-1 1Z"/>',
+  disk: '<line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/>',
 };
 
 function hwIcon(name, size) {
@@ -179,7 +180,61 @@ function hwRender() {
 /* ---------------- 概览 ---------------- */
 
 function hwOverview(d) {
-  return hwCpuCard(d) + hwMemCard(d) + hwBoardCard(d) + hwNicCard(d) + hwFanCard(d) + hwSensorCard(d) + hwGpuCard(d);
+  return hwCpuCard(d) + hwMemCard(d) + hwDiskCard(d) + hwBoardCard(d) + hwNicCard(d) + hwFanCard(d) + hwSensorCard(d) + hwGpuCard(d);
+}
+
+/* 存储设备：型号、序列号、容量、总线、挂载、寿命都读得到；
+   SMART 属性/温度/通电时长要 root，读不到就直说一句，并给飞牛存储页的深链。 */
+function hwDiskKind(x) {
+  return { emmc: 'eMMC', hdd: '机械硬盘', ssd: '固态硬盘', nvme: 'NVMe 固态', disk: '磁盘' }[x.kind] || '磁盘';
+}
+
+function hwDiskSmartLine(sm) {
+  if (!sm || !sm.ok) return '';
+  const parts = [sm.health === 'ok' ? 'SMART 自检通过' : 'SMART 自检失败'];
+  if (hwNum(sm.temp) > 0) parts.push('温度 ' + Math.round(hwNum(sm.temp)) + '℃');
+  if (hwNum(sm.power_on) > 0) parts.push('通电 ' + hwNum(sm.power_on) + ' 小时');
+  return parts.join(' · ');
+}
+
+function hwDiskCard(d) {
+  const list = (d.disks || []).filter((x) => x && x.name);
+  if (!list.length) return '';
+  const noSmart = list.filter((x) => !(x.smart && x.smart.ok));
+  const reasons = [];
+  noSmart.forEach((x) => {
+    const m = (x.smart && x.smart.msg) || '这台机器没有暴露 SMART 数据';
+    if (!reasons.includes(m)) reasons.push(m);
+  });
+  return `<div class="hw-sec">
+    <div class="hw-sec-head">
+      <div>
+        <div class="hw-sec-title">${hwIcon('disk', 15)}存储设备</div>
+        <div class="hw-sec-sub">${list.length} 块盘 · 型号、序列号、容量、接口与挂载都是直接读出来的</div>
+      </div>
+      <span class="tag tag-plain">${list.length} 块</span>
+    </div>
+    <div class="hw-slots">${list.map((x) => {
+    const sub1 = [];
+    if (x.serial) sub1.push('序列号 ' + x.serial);
+    if (x.rev) sub1.push('固件 ' + x.rev);
+    if (x.vendor) sub1.push(x.vendor);
+    const sub2 = [x.mounts ? '挂载 ' + x.mounts : '未挂载'];
+    if (x.fstype) sub2.push(x.fstype);
+    if (x.bus && x.bus !== '—') sub2.push(x.bus);
+    if (x.wear) sub2.push('eMMC 寿命 ' + x.wear);
+    const smLine = hwDiskSmartLine(x.smart);
+    return `<div class="hw-slot">
+        <div class="hw-slot-name">${esc(x.name)} · ${hwDiskKind(x)}</div>
+        <div class="hw-slot-main">${esc(x.model || '型号未上报')} · ${fmtBytes(x.size)}</div>
+        ${sub1.length ? `<div class="hw-slot-sub">${esc(sub1.join(' · '))}</div>` : ''}
+        <div class="hw-slot-sub">${esc(sub2.join(' · '))}</div>
+        ${smLine ? `<div class="hw-slot-sub">${esc(smLine)}</div>` : ''}
+        ${x.health_note ? `<div class="hw-slot-sub">${esc(x.health_note)}</div>` : ''}
+      </div>`;
+  }).join('')}</div>
+    ${noSmart.length ? `<div class="hw-sec-sub hw-hint">SMART 属性、盘温与通电时长读不到：${esc(reasons.join('；'))}。飞牛「存储」页可以看完整健康信息。 ${fnBtn('storage')}</div>` : ''}
+  </div>`;
 }
 
 function hwRingSvg(pct, color, text, unit, title) {

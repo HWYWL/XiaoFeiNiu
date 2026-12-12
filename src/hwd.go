@@ -529,6 +529,7 @@ func apiHardware(w http.ResponseWriter, r *http.Request) {
 		"system":        hwSystem(),
 		"gpu":           map[string]any{"model": hwGPUModel()},
 		"network":       hwNetworks(),
+		"disks":         diskDevices(),
 		"sensors":       hwSensorSet(),
 		"temps":         hwTempNamed(),
 		"power":         powerDetail(),

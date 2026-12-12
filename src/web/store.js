@@ -436,7 +436,13 @@ function stDetailHtml(a) {
   const icon = src
     ? `<img class="store-icon" src="${esc(src)}" alt="" data-name="${esc(a.display_name)}" onerror="stIconErr(this)">`
     : `<span class="store-icon store-icon-ph">${esc((a.display_name || '?').slice(0, 1))}</span>`;
-  const actions = ST.cliAvailable ? `
+  // 装包走 appcenter-cli，写的是应用中心的状态：应用用户下必然被拒。
+  // 飞牛的应用中心没有可直达的地址（/app-center 只是后台 API），所以这里不摆
+  // 点了就报错的按钮，也不放把人送到桌面还得自己找的按钮，只把原因写成一句话。
+  const noRoot = typeof PERM !== 'undefined' && !PERM.root;
+  const actions = noRoot
+    ? `<span class="store-cli-warn">安装 / 卸载 / 更新要写飞牛应用中心，面板以应用用户运行没有这个权限，请在飞牛桌面打开「应用中心」操作。</span>`
+    : ST.cliAvailable ? `
     ${st === 'not_installed' ? `<button class="btn btn-primary" data-act="st-install" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>${ST.op.running && ST.op.action === 'install' && ST.op.slug === a.slug ? '安装中…' : '安装'}</button>` : ''}
     ${st === 'update' ? `<button class="btn btn-primary" data-act="st-upgrade" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>更新到 v${esc(a.fpk_version || a.version)}</button>` : ''}
     ${st !== 'not_installed' ? `<button class="btn btn-danger" data-act="st-uninstall" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>卸载</button>` : ''}`

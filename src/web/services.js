@@ -275,8 +275,12 @@ function svcAutoHtml() {
   const st = svcState();
   const list = svcAutoRows();
   const tabs = d.auto_tabs || [];
+  // 启停 / 改自启要写 systemd 状态，应用用户下必然失败：把「只能去飞牛做」说清楚，别让人点空
+  const noRoot = typeof PERM !== 'undefined' && !PERM.root;
   return `
-    <div class="hint" style="margin-bottom:12px">被关掉的服务会继续留在列表里（显示为关闭），随时可以重新打开；SSH、网络、共享这类关键服务不允许在此禁用，避免 NAS 失联。</div>
+    <div class="hint" style="margin-bottom:12px">被关掉的服务会继续留在列表里（显示为关闭），随时可以重新打开；SSH、网络、共享这类关键服务不允许在此禁用，避免 NAS 失联。
+      ${noRoot ? ` <b>启停与开机自启需要系统权限，面板这边只能看列表。</b> ${fnBtn('services')}` : ''}
+    </div>
     <div class="auto-tabs">
       ${tabs.map((t) => `<button class="auto-tab ${st.autoTab === t.k ? 'on' : ''}" data-act="svc-autotab" data-k="${t.k}">${esc(t.t)}<b>${t.n}</b></button>`).join('')}
     </div>

@@ -60,6 +60,12 @@ function secDoor(d) {
 
 function secIssueRow(it, ignored) {
   const ic = it.level === 'danger' ? 'alert' : it.level === 'warn' ? 'alert' : 'info';
+  // 「帮我改」走的是写系统状态（防火墙规则、sshd 配置…），应用用户下一定被拒：
+  // 这种情况下不留一个点了必失败的按钮，换成「打开飞牛桌面」（title 里写明安全 → 防火墙）。
+  const noRoot = typeof PERM !== 'undefined' && !PERM.root;
+  const fix = it.auto && !ignored
+    ? (noRoot ? fnBtn('firewall') : `<button class="btn btn-primary btn-sm" data-act="sec-fix" data-id="${esc(it.id)}">帮我改</button>`)
+    : '';
   return `<div class="ts-issue">
     <span class="ts-ico ${it.level}">${ico(ic, 13)}</span>
     <div class="grow">
@@ -68,7 +74,7 @@ function secIssueRow(it, ignored) {
     </div>
     <div class="ts-issue-a">
       <button class="ts-link" data-act="sec-cmd" data-id="${esc(it.id)}">看命令</button>
-      ${it.auto && !ignored ? `<button class="btn btn-primary btn-sm" data-act="sec-fix" data-id="${esc(it.id)}">帮我改</button>` : ''}
+      ${fix}
       ${ignored
         ? `<button class="ts-link" data-act="sec-unignore" data-id="${esc(it.id)}">恢复</button>`
         : `<button class="ts-link" data-act="sec-ignore" data-id="${esc(it.id)}">忽略</button>`}
