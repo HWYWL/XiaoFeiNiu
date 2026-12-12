@@ -96,23 +96,44 @@ func main() {
 		mux.ServeHTTP(w, r)
 	})
 
+	sockOK := false
 	if *sock != "" {
 		_ = os.Remove(*sock)
 		ln, err := net.Listen("unix", *sock)
 		if err != nil {
 			log.Printf("unix socket %s: %v", *sock, err)
 		} else {
-			_ = os.Chmod(*sock, 0o666)
+			sockOK = true
+			// 0660 + ACL 只放网关：网关（nginx, www-data）仍能连，其它本机账号不能直连。
+			// 收紧失败会自己退回 0666 并告警，绝不因权限把 UI 弄挂。
+			hardenSockPerm(*sock)
 			log.Printf("listening unix:%s", *sock)
-			go func() { errs <- (&http.Server{Handler: handler}).Serve(ln) }()
+			// SO_PEERCRED 校验对端 uid：只放 root 与 www-data
+			srv := &http.Server{Handler: handler}
+			go func() { errs <- srv.Serve(newSockGuard(ln)) }()
 		}
 	}
-	ln, err := net.Listen("tcp", *listen)
-	if err != nil {
-		log.Fatalf("listen %s: %v", *listen, err)
+	// TCP 监听默认关闭：网关走 unix socket 已经够用，而 TCP 这层拿不到对端 uid、
+	// 没法像 socket 那样做身份校验，任何本机账号都能直接打进来。调试（浏览器直连
+	// 38090）时显式设 APP_TCP=1 打开；-listen 的默认值保留，只是默认不生效。
+	// socket 没起来时一定要留 TCP，否则进程驻留但没有任何入口。
+	if !sockOK && !envTrue("APP_TCP") {
+		if *sock == "" {
+			log.Printf("未配置 unix socket，使用 TCP 监听 %s", *listen)
+		} else {
+			log.Printf("unix socket 不可用，回退为 TCP 监听 %s", *listen)
+		}
 	}
-	log.Printf("小肥牛面板 %s listening %s", version, *listen)
-	go func() { errs <- (&http.Server{Handler: handler}).Serve(ln) }()
+	if !sockOK || envTrue("APP_TCP") {
+		ln, err := net.Listen("tcp", *listen)
+		if err != nil {
+			log.Fatalf("listen %s: %v", *listen, err)
+		}
+		log.Printf("小肥牛面板 %s listening %s", version, *listen)
+		go func() { errs <- (&http.Server{Handler: handler}).Serve(ln) }()
+	} else {
+		log.Printf("TCP 监听已关闭（仅 unix socket；需调试请设 APP_TCP=1）")
+	}
 	log.Fatal(<-errs)
 }
 
@@ -121,6 +142,15 @@ func env(k, def string) string {
 		return v
 	}
 	return def
+}
+
+// envTrue 只在显式写 1/true/yes/on 时为真（默认关），用于 opt-in 开关。
+func envTrue(k string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(k))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 func registerAPI(mux *http.ServeMux) {

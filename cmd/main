@@ -10,6 +10,7 @@ APP_ROOT="${TRIM_APPDEST:-/var/apps/com.yi.xiaofeiniu/target}"
 BIN_DIR="${APP_ROOT}/bin"
 DATA_DIR="${TRIM_PKGVAR}/data"
 SOCK_PATH="${APP_ROOT}/app.sock"
+# TCP 端口：默认不监听（见下面 start_process 的说明），只在调试用 APP_TCP=1 时才生效
 PORT="${XF_PORT:-38090}"
 
 # 一个包装两个架构的二进制，启动时按本机架构挑
@@ -56,12 +57,14 @@ start_process() {
 
     rm -f "${SOCK_PATH}" 2>/dev/null
     ensure_dirs
-    log_msg "starting sock=${SOCK_PATH} port=${PORT} data=${DATA_DIR} uid=$(id -u) gid=$(id -g)"
+    log_msg "starting sock=${SOCK_PATH} tcp=off data=${DATA_DIR} uid=$(id -u) gid=$(id -g)"
     # 应用中心给的环境里没有 PATH（实测），不带的话 docker / journalctl / smartctl
     # 全都 LookPath 失败，面板会以为系统里没装这些东西。
+    # 不设 APP_LISTEN：二进制在配置了 unix socket 时默认不起 TCP 监听。
+    # TCP 那层拿不到对端 uid、没有任何鉴权，本机任意账号都能直连，所以只留 socket 给网关。
+    # 真要调浏览器直连（127.0.0.1:${PORT}）再加 APP_TCP=1 APP_LISTEN="127.0.0.1:${PORT}"。
     APP_SOCK="${SOCK_PATH}" \
     APP_DATA_DIR="${DATA_DIR}" \
-    APP_LISTEN="127.0.0.1:${PORT}" \
     APP_PREFIX="/app/com-yi-xiaofeiniu" \
     PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
     HOME="${TRIM_PKGHOME:-/tmp}" \
