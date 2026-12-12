@@ -903,6 +903,11 @@ body.sheet-on { overflow: hidden; }
 
 @media (max-width: 1240px) {
   .rm-doors { grid-template-columns: repeat(3, 1fr); }
+  /* 表格横向滚动只发生在这一层，document 本身不许滚 */
+  .rm-tablewrap { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .rm-tablewrap::-webkit-scrollbar { height: 4px; }
+  .rm-tablewrap::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 2px; }
+  .rm-tb { min-width: min(100%, 720px); }
 }
 @media (max-width: 900px) {
   .rm-doors { grid-template-columns: repeat(2, 1fr); }
@@ -5768,4 +5773,73 @@ table.tb tbody tr { transition: background-color .14s var(--ease-soft); }
 @media (max-width: 720px) {
   .perm-bar { font-size: 12px; padding: 8px 12px; }
   .perm-empty { padding: 22px 18px; }
+}
+
+/* ================= 访问总览 · 移动端不溢出 =================
+   两张表是整页横向溢出的主因：`.panel` 没有 overflow，自动表格布局无视 width:100%，
+   按 min-content 把 .main/.content 撑宽，documentElement.scrollWidth 变大，宿主 WebView
+   被当成更宽的页面平移（标题栏、胶囊导航一起错位）。
+   手机端把 <tr> 改成行卡/grid，长串允许断行，溢出就不可能再传到 document。
+   全部规则只写进媒体查询，≥1241px 零影响。 */
+@media (max-width: 820px) {
+  /* 表头对读屏仍可见，只是不占位（不新建全局工具类，也不 display:none） */
+  .rm-tb thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+
+  /* grid 基线：td{min-width:0} 必须和 display:block/grid 同批落地，否则长串照样顶破轨道 */
+  .rm-tb, .rm-tb tbody, .rm-tb tr, .rm-tb td { display: block; }
+  .rm-tb tr { display: grid; column-gap: 8px; row-gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--surface); }
+  .rm-tb tr:last-child { border-bottom: none; }
+  /* 选择器带 table 是为了压过上面 table.tb td 的 padding/border（这里靠书写顺序决出胜负） */
+  table.rm-tb td { padding: 0; border-bottom: none; min-width: 0; }
+
+  /* 反向代理：3 行/条，长串不截断 */
+  .rm-proxy tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "loc proto" "up up" "src src"; }
+  .rm-proxy .td-loc { grid-area: loc; font-size: 12.5px; overflow-wrap: anywhere; }
+  .rm-proxy .td-proto { grid-area: proto; justify-self: end; align-self: center; }
+  .rm-proxy .td-up { grid-area: up; padding-left: 14px; text-indent: -14px; line-height: 1.5; overflow-wrap: anywhere; word-break: break-all; }
+  .rm-proxy .td-up::before { content: '↳'; color: var(--text-3); margin-right: 4px; }
+  .rm-proxy .td-src { grid-area: src; overflow-wrap: anywhere; word-break: break-all; }
+
+  /* 证书：行卡，不铺圆角外框，只用一条 hairline 收尾 */
+  .rm-cert tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "dm days" "scope scope" "vendor state"; row-gap: 4px; padding: 12px 0; }
+  .rm-cert .td-dm { grid-area: dm; overflow-wrap: anywhere; }
+  .rm-cert .td-days { grid-area: days; justify-self: end; }
+  .rm-cert .td-scope { grid-area: scope; overflow-wrap: anywhere; }
+  .rm-cert .td-vendor { grid-area: vendor; }
+  .rm-cert .td-state { grid-area: state; justify-self: end; text-align: right; }
+  .rm-cert .td-state .tiny.muted { padding-left: 12px; }
+
+  /* 门卡：repeat(2,1fr) 是 minmax(auto,1fr)，.rm-pill 又是 nowrap，单卡 min-content 可到 190 > 134 */
+  .rm-doors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rm-door { min-width: 0; }
+
+  /* 长串兜底：IPv6 39 字 mono ≈ 292px */
+  .rm-ln .v { overflow-wrap: anywhere; }
+
+  /* 「谁连得最多 / 热门路径」两列：1fr 是 minmax(auto,1fr)，轨道下限取 min-content，
+     而 .rm-rank .name 是 nowrap，单列 min-content 到了 351px（390 视口下 321px 宽的内容区撑不住）。 */
+  .rm-two { grid-template-columns: minmax(0, 1fr); }
+  .rm-two > div { min-width: 0; }
+  .rm-rank { min-width: 0; }
+
+  /* 第二道防线：clip 不产生滚动容器，.sidebar 的 sticky 不受影响。
+     绝不给 html/body 加 overflow-x:hidden —— 那会废掉 sticky。 */
+  .main { overflow-x: clip; }
+}
+
+@media (max-width: 480px) {
+  .rm-sumbar { flex-wrap: wrap; }
+  .rm-sumbar .grow { flex: 1 1 calc(100% - 20px); }
+  .rm-sumbar .btn-sm { min-height: 36px; margin-left: auto; }
+  /* flex-wrap 只让 pill 能换行；名字本身比轨道宽时还得给 b 可收缩：
+     缺 flex:1 1 auto 会在 b 内部折两行、pill 仍停在第 1 行右侧，看起来像名字被 pill 压断 */
+  .rm-door .h { flex-wrap: wrap; }
+  .rm-door .h b { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .rm-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
+  .rm-ln .k { width: auto; flex: 1 1 100%; }
+}
+
+@media (max-width: 400px) {
+  /* 纯装饰的比例条，让出 76px 给 IP */
+  .rm-rank .bar { display: none; }
 }

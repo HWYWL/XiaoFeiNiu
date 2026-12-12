@@ -37,7 +37,7 @@ function rmAgo(ts) {
 
 function rmDoor(d) {
   const cls = d.status === 'ok' ? 'ok' : d.status === 'warn' ? 'warn' : 'plain';
-  return `<div class="rm-door ${cls}" data-act="nav" data-page="${esc(d.go)}">
+  return `<div class="rm-door ${cls}" role="link" tabindex="0" data-act="nav" data-page="${esc(d.go)}">
     <div class="h">${ico(d.ico, 13)}<b>${esc(d.name)}</b><span class="rm-pill ${cls}">${esc(d.pill)}</span></div>
     <div class="v${String(d.value).length > 16 ? ' sm' : ''}">${esc(d.value)}${d.unit ? `<small>${esc(d.unit)}</small>` : ''}</div>
     <div class="s">${esc(d.s1)}</div>
@@ -45,6 +45,16 @@ function rmDoor(d) {
     <div class="go">${esc(d.go_t)} ›</div>
   </div>`;
 }
+
+/* 门卡是 div[data-act]，鼠标走全局 click 委托；键盘补一条，
+   否则 role="link" 只是「能聚焦、按不动」。只在门卡上生效，别的页面不受影响。 */
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const t = e.target && e.target.closest ? e.target.closest('.rm-door[data-act]') : null;
+  if (!t) return;
+  e.preventDefault();
+  t.click();
+});
 
 /* 24 小时请求柱状图：纯 CSS 高度，不需要 canvas */
 function rmHourChart(hours) {
@@ -97,6 +107,11 @@ function rmTraffic(t) {
   </div></div>`;
 }
 
+/* 站点根在 mono 里只是一个斜杠，旁边补一句白话，比全角括号更不打断节奏 */
+function rmLocCell(v) {
+  return String(v) === '/' ? `${esc(v)} <span class="tiny muted">站点根</span>` : esc(v);
+}
+
 function rmProxyTable(list) {
   if (!list.length) {
     return '<div class="rm-empty-sm">没有扫到转发规则：网关 conf.d 里没有 location + proxy_pass</div>';
@@ -104,25 +119,25 @@ function rmProxyTable(list) {
   const shown = list.slice(0, 12);
   const more = list.length > shown.length
     ? `<div class="rm-empty-sm">还有 ${list.length - shown.length} 条没列出来（都是 fnOS 自带服务）</div>` : '';
-  return `<table class="tb rm-tb"><thead><tr><th>对外路径</th><th>转到</th><th>协议</th><th>来源文件</th></tr></thead><tbody>
-    ${shown.map((r) => `<tr><td class="mono">${esc(r.loc)}</td>
-      <td class="mono tiny">${esc(r.upstream)}</td>
-      <td><span class="chip ${r.proto === 'HTTPS' ? 'ok' : 'plain'}">${esc(r.proto)}</span></td>
-      <td class="tiny muted">${esc(r.source)} · ${esc(r.file)}</td></tr>`).join('')}
-  </tbody></table>${more}`;
+  return `<div class="rm-tablewrap"><table class="tb rm-tb rm-proxy"><thead><tr><th>对外路径</th><th>转到</th><th>协议</th><th>来源文件</th></tr></thead><tbody>
+    ${shown.map((r) => `<tr><td class="mono td-loc">${rmLocCell(r.loc)}</td>
+      <td class="mono tiny td-up">${esc(r.upstream)}</td>
+      <td class="td-proto"><span class="chip ${r.proto === 'HTTPS' ? 'ok' : 'plain'}">${esc(r.proto)}</span></td>
+      <td class="tiny muted td-src">${esc(r.source)} · ${esc(r.file)}</td></tr>`).join('')}
+  </tbody></table></div>${more}`;
 }
 
 function rmCertTable(certs) {
   if (!certs.length) return '<div class="rm-empty-sm">还没有证书。fnOS 的证书放在 /usr/trim/var/trim_connect/ssls 下，从「设置 → 安全性 → 证书」上传后这里会自动出现。</div>';
-  return `<table class="tb rm-tb"><thead><tr><th>域名</th><th>管哪些</th><th>签发</th><th class="num">到期</th><th>状态</th></tr></thead><tbody>
+  return `<div class="rm-tablewrap"><table class="tb rm-tb rm-cert"><thead><tr><th>域名</th><th>管哪些</th><th>签发</th><th class="num">到期</th><th>状态</th></tr></thead><tbody>
     ${certs.map((c) => `<tr>
-      <td class="mono">${esc(c.domain)}</td>
-      <td class="tiny muted">${esc(c.scope)}</td>
-      <td class="tiny">${esc(c.vendor)}</td>
-      <td class="num"><span class="chip ${c.level}">${c.days < 0 ? '已过期' : c.days + ' 天'}</span></td>
-      <td><span class="rm-dot ${c.used ? 'ok' : 'info'}"></span><span class="tiny">${esc(c.state)}</span>
+      <td class="mono td-dm">${esc(c.domain)}</td>
+      <td class="tiny muted td-scope">${esc(c.scope)}</td>
+      <td class="tiny td-vendor">${esc(c.vendor)}</td>
+      <td class="num td-days"><span class="chip ${c.level}">${c.days < 0 ? '已过期' : c.days + ' 天'}</span></td>
+      <td class="td-state"><span class="rm-dot ${c.used ? 'ok' : 'info'}"></span><span class="tiny">${esc(c.state)}</span>
         <div class="tiny muted">${esc(c.sub)}</div></td></tr>`).join('')}
-  </tbody></table>`;
+  </tbody></table></div>`;
 }
 
 /* ---------------- 访问总览 ---------------- */
