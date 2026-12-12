@@ -34,6 +34,7 @@ func main() {
 		log.Printf("data dir: %v", err)
 	}
 
+	permInit()
 	loadSettings()
 	loadPowerCfg()
 	loadDkSet()
@@ -133,6 +134,12 @@ func registerAPI(mux *http.ServeMux) {
 					writeJSON(w, 500, map[string]any{"ok": false, "error": fmt.Sprint(rec)})
 				}
 			}()
+			// 系统级/特权接口：以应用用户运行时直接给可读的拒绝原因，
+			// 不让前端收到 permission denied 或一个空对象
+			if deny, capKey, why := permCheck(path); deny {
+				writeJSON(w, 403, map[string]any{"ok": false, "error": why, "cap": capKey})
+				return
+			}
 			fn(w, r)
 		})
 	}
@@ -140,6 +147,7 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/ping", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true, "app": "xiaofeiniu", "version": version, "build": buildNum, "time": time.Now().Unix()})
 	})
+	h("/api/perm", apiPerm)
 	h("/api/overview", apiOverview)
 	h("/api/screen", apiScreen)
 	h("/api/checkup", apiCheckup)

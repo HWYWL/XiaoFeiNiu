@@ -1,6 +1,8 @@
 {
   "defaults": {
-    "run-as": "root"
+    "run-as": "package"
   },
-  "join-groups": ["disk"]
+  "username": "com.yi.xiaofeiniu",
+  "groupname": "com.yi.xiaofeiniu",
+  "join-groups": ["disk", "docker", "adm"]
 }

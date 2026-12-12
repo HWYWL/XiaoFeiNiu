@@ -21,15 +21,12 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/creack/pty"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -271,61 +268,7 @@ func openSshTerm(h SshHost, cols, rows int) (*termChan, error) {
 	return tc, nil
 }
 
-// 本机终端：直接在本机开一个 PTY 跑 $SHELL，不经过网络、不需要密码。
-// 面板本身以 root 运行，所以这就是一个 root shell —— 和「面板能在本机做什么」的能力一致。
-func openLocalTerm(cols, rows int) (*termChan, error) {
-	shell := strings.TrimSpace(os.Getenv("SHELL"))
-	if shell == "" {
-		shell = "/bin/bash"
-	}
-	if _, err := os.Stat(shell); err != nil {
-		shell = "/bin/sh"
-	}
-	cmd := exec.Command(shell)
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
-	// 起手目录优先 $HOME，其次 root 的家目录，都没有就落在 /（systemd 环境下 HOME 常常是空的）
-	if dir := os.Getenv("HOME"); dir != "" {
-		cmd.Dir = dir
-	} else if home, err := os.UserHomeDir(); err == nil && home != "" {
-		cmd.Dir = home
-	} else if os.Getuid() == 0 {
-		if _, err := os.Stat("/root"); err == nil {
-			cmd.Dir = "/root"
-		}
-	}
-	f, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)})
-	if err != nil {
-		return nil, fmt.Errorf("本机开 shell 失败：%v", err)
-	}
-	return &termChan{
-		readers: []io.Reader{f},
-		in:      f,
-		resize:  func(c, r int) error { return pty.Setsize(f, &pty.Winsize{Rows: uint16(r), Cols: uint16(c)}) },
-		wait: func() int {
-			err := cmd.Wait()
-			if err == nil {
-				return 0
-			}
-			var ee *exec.ExitError
-			if errors.As(err, &ee) {
-				return ee.ExitCode()
-			}
-			return -1
-		},
-		close: func() {
-			_ = f.Close()
-			if cmd.Process != nil {
-				_ = cmd.Process.Kill()
-			}
-		},
-	}, nil
-}
-
 func openTerm(h SshHost, cols, rows int) (*termChan, error) {
-	if h.Kind == "local" {
-		sshHostMarkUsed(h.ID)
-		return openLocalTerm(cols, rows)
-	}
 	return openSshTerm(h, cols, rows)
 }
 

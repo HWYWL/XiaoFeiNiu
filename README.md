@@ -58,7 +58,7 @@ xiaofeiniu/
 ├── manifest              # fnOS 应用清单
 ├── ICON.PNG / ICON_256.PNG
 ├── cmd/                  # fnOS 生命周期脚本（start/stop/status + 安装/升级回调）
-├── config/               # privilege（root 运行）、resource
+├── config/               # privilege（run-as: package）、resource
 ├── app/                  # 安装后落到 /var/apps/com.yi.xiaofeiniu/target
 │   ├── bin/xiaofeiniu-*  # 交叉编译产物：arm64 / amd64（构建时生成）
 │   └── ui/               # 桌面入口配置与图标
@@ -125,7 +125,10 @@ GET  /api/remote            GET  /api/about
 
 ## 说明
 
-- 应用以 root 运行（`config/privilege` 里 `run-as: root`，并加入 `disk` 组），这样才能读 SMART、访问 `docker.sock`、清理系统缓存。所有写操作都只发生在清理页，且需要用户勾选 + 确认。
+- **应用以包用户运行**（`config/privilege` 里 `run-as: package`，用户名 `com.yi.xiaofeiniu`），加入 `disk` / `docker` / `adm` 三个组：分别用于读块设备、连 `docker.sock`、读内核日志。应用商店不允许第三方应用以 root 运行，本版按审核要求改掉了。
+- 因此**系统级操作不可用**：SMART 详情、服务启停、防火墙、抓包、清理系统目录、磁盘测速、应用安装卸载、写飞牛桌面图标。这些页面/按钮保留入口，点了会直接说明「需要系统权限，请到飞牛系统的对应页面操作」，不会出现点了没反应。
+- 空间分析需要先授权：飞牛「应用设置 → 授权目录」里给本应用添加要统计的目录（只读即可），否则页面会提示未授权。
+- Docker、日志、硬件信息、网络连接、存储容量、应用列表仍然完整可用（靠上面三个用户组）。
 - 体检在启动 2 秒后自动跑一次，之后每 30 分钟刷新一次；首页健康度因此不会空着。
 - 清理页的「应用日志」默认标记为「谨慎」，不会随默认勾选一起清。
 - 界面按 1440 宽度设计，<1180 收成两列，<820 走手机底栏布局。

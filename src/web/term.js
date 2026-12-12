@@ -53,7 +53,7 @@ async function tmRenderList() {
   if (!TM.hosts.length) {
     body.innerHTML = `<div class="card"><div class="card-head"><b>还没有主机</b></div>
       <div class="hint">点右上角「新增主机」填地址、账号和密码（或私钥路径）就能连。
-      密码与私钥只存在本机的 root 权限文件里，不会回传到浏览器。</div></div>`;
+      密码与私钥只存在面板本地的 0600 文件里（应用用户可读），不会回传到浏览器。</div></div>`;
     return;
   }
   body.innerHTML = `<div class="tm-list">${TM.hosts.map(tmCard).join('')}</div>`;

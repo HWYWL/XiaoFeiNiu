@@ -142,7 +142,7 @@ function qdSourceText(it) {
 function qdErrText(e) {
   const msg = String((e && e.message) || '请求失败');
   if (/psql|trim_sac_admin|password|permission denied/i.test(msg)) {
-    return '读不到飞牛桌面数据库（需要 root 权限运行，且本机是飞牛 fnOS）：' + msg;
+    return '读不到飞牛桌面数据库（需要系统权限，且本机是飞牛 fnOS）：' + msg;
   }
   return msg;
 }

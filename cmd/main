@@ -24,6 +24,14 @@ esac
 
 mkdir -p "${DATA_DIR}" 2>/dev/null
 
+# run-as=package 之后，应用中心连生命周期脚本都以包用户身份执行（实测 uid=974、CapEff=0），
+# 所以这里不需要也不能再 setuid / chown，只准备目录并直接启动二进制。
+# 目录归属由应用中心在安装时给到包用户，脚本只需保证 data 子目录存在。
+ensure_dirs() {
+    mkdir -p "${DATA_DIR}" 2>/dev/null
+    mkdir -p "$(dirname "${LOG_FILE}")" 2>/dev/null
+}
+
 log_msg() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"
 }
@@ -47,11 +55,17 @@ start_process() {
     fi
 
     rm -f "${SOCK_PATH}" 2>/dev/null
-    log_msg "starting sock=${SOCK_PATH} port=${PORT} data=${DATA_DIR}"
+    ensure_dirs
+    log_msg "starting sock=${SOCK_PATH} port=${PORT} data=${DATA_DIR} uid=$(id -u) gid=$(id -g)"
+    # 应用中心给的环境里没有 PATH（实测），不带的话 docker / journalctl / smartctl
+    # 全都 LookPath 失败，面板会以为系统里没装这些东西。
     APP_SOCK="${SOCK_PATH}" \
     APP_DATA_DIR="${DATA_DIR}" \
     APP_LISTEN="127.0.0.1:${PORT}" \
     APP_PREFIX="/app/com-yi-xiaofeiniu" \
+    PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+    HOME="${TRIM_PKGHOME:-/tmp}" \
+    TZ="$(cat /etc/timezone 2>/dev/null || echo Asia/Shanghai)" \
     "${BIN}" >> "${LOG_FILE}" 2>&1 &
     printf "%s" "$!" > "${PID_FILE}"
 

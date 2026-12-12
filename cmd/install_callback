@@ -1,9 +1,18 @@
 #!/bin/bash
 
 ### 安装完成后执行：准备数据目录。
+### run-as=package 后生命周期脚本也以包用户运行（无 root），所以只建目录、不再 chown；
+### 目录归属由应用中心在安装时交给包用户。
 
 DATA_DIR="${TRIM_PKGVAR}/data"
 mkdir -p "${DATA_DIR}" 2>/dev/null
-chmod 755 "${DATA_DIR}" 2>/dev/null
+chmod 700 "${DATA_DIR}" 2>/dev/null
+
+# 装完自检：写不进去就把提示放进应用中心的错误输出，别等到面板启动后悄悄失败
+if ! ( : > "${DATA_DIR}/.wtest" ) 2>/dev/null; then
+    echo "数据目录不可写：${DATA_DIR}（当前身份 $(id -u):$(id -g)）" >> "${TRIM_TEMP_LOGFILE:-/dev/null}"
+    exit 1
+fi
+rm -f "${DATA_DIR}/.wtest" 2>/dev/null
 
 exit 0

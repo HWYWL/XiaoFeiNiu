@@ -23,7 +23,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -65,9 +64,7 @@ type SshHostView struct {
 
 func (h SshHost) view() SshHostView {
 	has := false
-	if h.Kind == "local" {
-		has = true
-	} else if h.Auth == "key" {
+	if h.Auth == "key" {
 		has = h.KeyPath != ""
 	} else {
 		has = h.Password != ""
@@ -79,16 +76,9 @@ func (h SshHost) view() SshHostView {
 	}
 }
 
-// 本机（面板所在设备）：不落盘、不能删，直接在本机开 shell，不需要密码
-var localHost = SshHost{
-	ID: "local", Kind: "local", Auth: "local",
-	Name: "本机", Host: "localhost", Port: 0, User: "root",
-}
-
 var (
-	sshMu     sync.RWMutex
-	sshHosts  []SshHost
-	localUsed int64 // 本机终端上次使用时间（不落盘）
+	sshMu    sync.RWMutex
+	sshHosts []SshHost
 )
 
 func loadSshHosts() {
@@ -99,19 +89,16 @@ func loadSshHosts() {
 	if err == nil {
 		_ = json.Unmarshal(b, &sshHosts)
 	}
-	// 老版本可能把本机当普通主机存过盘，清掉，避免出现两条「本机」
+	// 1.12.1 及更早版本内置过一台「本机」主机（当时面板以 root 运行，等于 root shell）。
+	// 应用商店要求非 root 运行后这个功能已移除，这里把历史记录清掉，避免旧配置残留。
 	kept := sshHosts[:0]
 	for _, h := range sshHosts {
-		if h.Kind == "local" || h.ID == localHost.ID {
+		if h.Kind == "local" || h.ID == "local" {
 			continue
 		}
 		kept = append(kept, h)
 	}
 	sshHosts = kept
-	// 内置「本机」用真实主机名，卡片上一眼能认出是哪台
-	if name, e := os.Hostname(); e == nil && name != "" {
-		localHost.Host = name
-	}
 }
 
 func saveSshHostsLocked() error {
@@ -122,16 +109,12 @@ func saveSshHostsLocked() error {
 func sshHostList() []SshHost {
 	sshMu.RLock()
 	defer sshMu.RUnlock()
-	out := make([]SshHost, 0, len(sshHosts)+1)
-	out = append(out, localHost)
+	out := make([]SshHost, 0, len(sshHosts))
 	out = append(out, sshHosts...)
 	return out
 }
 
 func sshHostByID(id string) (SshHost, bool) {
-	if id == localHost.ID {
-		return localHost, true
-	}
 	sshMu.RLock()
 	defer sshMu.RUnlock()
 	for _, h := range sshHosts {
@@ -178,9 +161,6 @@ func sshHostUpsert(in SshHost) (SshHost, error) {
 
 	sshMu.Lock()
 	defer sshMu.Unlock()
-	if in.ID == localHost.ID {
-		return in, errors.New("内置的「本机」不能修改")
-	}
 	if in.ID == "" {
 		in.ID = sshNewID(in)
 		in.CreatedAt = time.Now().Unix()
@@ -219,9 +199,6 @@ func sshHostUpsert(in SshHost) (SshHost, error) {
 }
 
 func sshHostDelete(id string) error {
-	if id == localHost.ID {
-		return errors.New("内置的「本机」不能删除")
-	}
 	sshMu.Lock()
 	defer sshMu.Unlock()
 	for i := range sshHosts {
@@ -253,10 +230,6 @@ func sshHostRememberFP(id string, fp string) {
 
 // 连上之后才更新时间戳
 func sshHostMarkUsed(id string) {
-	if id == localHost.ID {
-		atomic.StoreInt64(&localUsed, time.Now().Unix())
-		return
-	}
 	sshMu.Lock()
 	defer sshMu.Unlock()
 	for i := range sshHosts {
@@ -388,10 +361,7 @@ func friendSSHError(h SshHost, err error) error {
 
 func apiSshHosts(w http.ResponseWriter, r *http.Request) {
 	list := sshHostList()
-	// 本机固定第一位，其余按最近使用排
-	local := list[0]
-	local.LastUsed = atomic.LoadInt64(&localUsed)
-	rest := list[1:]
+	rest := list
 	sort.SliceStable(rest, func(i, j int) bool {
 		if rest[i].LastUsed != rest[j].LastUsed {
 			return rest[i].LastUsed > rest[j].LastUsed
@@ -399,7 +369,6 @@ func apiSshHosts(w http.ResponseWriter, r *http.Request) {
 		return rest[i].Name < rest[j].Name
 	})
 	views := make([]SshHostView, 0, len(list))
-	views = append(views, local.view())
 	for _, h := range rest {
 		views = append(views, h.view())
 	}
@@ -447,11 +416,6 @@ func apiSshTest(w http.ResponseWriter, r *http.Request) {
 	h, found := sshHostByID(in.ID)
 	if !found {
 		fail(w, errors.New("主机不存在"))
-		return
-	}
-	if h.Kind == "local" {
-		name, _ := os.Hostname()
-		ok(w, map[string]any{"ms": 0, "banner": "本机（" + name + "），不开网络连接", "fp": ""})
 		return
 	}
 	t0 := time.Now()

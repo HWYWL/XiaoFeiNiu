@@ -332,10 +332,84 @@ const API_BASE = location.pathname.replace(/\/index\.html$/, '').replace(/\/+$/,
 
 async function api(path, opt) {
   const res = await fetch(API_BASE + path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opt));
-  if (!res.ok) throw new Error('HTTP ' + res.status);
+  if (!res.ok) {
+    // 特权接口被拒时后端会带 {error, cap}：把那句中文原样抛出去，
+    // 而不是让用户看到「HTTP 403」
+    let msg = 'HTTP ' + res.status;
+    let cap = '';
+    try {
+      const j = await res.json();
+      if (j && j.error) msg = j.error;
+      if (j && j.cap) cap = j.cap;
+    } catch (e) { /* 不是 JSON 就走 HTTP 码 */ }
+    const err = new Error(msg);
+    err.cap = cap;
+    throw err;
+  }
   const json = await res.json();
   if (json && json.ok === false) throw new Error(json.error || '请求失败');
   return json.data;
+}
+
+/* ---------------- 运行权限（降级） ----------------
+ * 飞牛应用商店要求第三方应用以包用户运行，不能用 root。需要系统权限的页面
+ * 整页给说明，需要权限的按钮由后端返回 403 + 中文原因（api() 会把原话抛出）。
+ * PERM 取不到（老版本后端）时一律按 root 处理，宁可多显示功能也不要误伤。
+ */
+let PERM = { root: true, docker: true, journal: true, fnos: false, data: true, user: '' };
+
+const CAP_OF = { docker: 'docker', quickdesk: 'root', space: 'data' };
+
+function capOf(page) {
+  const k = CAP_OF[page];
+  if (!k) return null;
+  if (k === 'docker') return { ok: !!PERM.docker, key: k };
+  if (k === 'data') return { ok: !!PERM.data, key: k };
+  return { ok: !!PERM.root, key: k };
+}
+function capBlocked(page) {
+  const c = capOf(page);
+  return !!(c && !c.ok);
+}
+
+// 顶部那条常驻说明：只在不以 root 运行时出现，讲清"为什么有页面不能点"
+function paintPerm() {
+  const bar = $('#permBar');
+  if (!bar) return;
+  if (PERM.root) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.innerHTML = `<span class="perm-dot"></span>以应用用户 <b>${esc(PERM.user || '')}</b> 运行 · ` +
+    `系统级操作（服务启停、防火墙、清理系统目录、抓包等）需要到飞牛系统里完成`;
+}
+
+const CAP_WHY = {
+  docker: {
+    title: 'Docker 功能暂时不可用',
+    why: '当前进程连不上 docker.sock，通常是因为运行用户没有加入 docker 组。',
+    how: '让面板用户加入 docker 组（应用声明里已带 join-groups），然后重启应用即可恢复容器、镜像、Compose 的全部功能。',
+  },
+  data: {
+    title: '还没有被授权读取存储',
+    why: '面板以应用用户运行，按飞牛的安全模型，应用默认读不到 /vol1 这类共享目录，所以空间分析拿不到任何文件。',
+    how: '在飞牛「应用设置 → 授权目录」里给本应用添加要统计的目录（只读即可），然后回这个页面点重新扫描。',
+  },
+  root: {
+    title: '这个页面需要系统权限',
+    why: '它写的是飞牛桌面图标与系统级配置，应用商店不允许第三方应用以 root 运行，所以以应用用户跑时无法完成。',
+    how: '容器、开机自启这些事可以在「Docker」和「服务进程」页里做；桌面图标请到飞牛桌面自行添加快捷方式。',
+  },
+};
+
+function capEmptyHTML(page) {
+  const c = capOf(page);
+  const w = CAP_WHY[(c && c.key) || 'root'] || CAP_WHY.root;
+  const name = (NAV_FLAT.find((n) => n.id === page) || {}).name || page;
+  return `<div class="perm-empty card">
+    <div class="perm-empty-ico">${ico('key')}</div>
+    <div class="perm-empty-t">${esc(name)} · ${esc(w.title)}</div>
+    <div class="perm-empty-b">${esc(w.why)}</div>
+    <div class="perm-empty-h"><b>怎么办：</b>${esc(w.how)}</div>
+  </div>`;
 }
 
 function toast(msg, ms = 2200) {
@@ -418,6 +492,11 @@ async function render(forceAnim) {
   // 回来又是一个新的，旧的那个永远占着一条连接。
   if (view.dataset.page === 'term' && page !== 'term' && typeof tmTeardown === 'function') tmTeardown();
   view.dataset.page = page;
+  // 环境不支持整页的功能：给「为什么 + 怎么办」，不渲染半残的页面
+  if (capBlocked(page)) {
+    view.innerHTML = capEmptyHTML(page);
+    return;
+  }
   if (!fn && LAZY[page]) {
     /* 只有这一页用得到的脚本：进页面再取，取回来重新渲染 */
     view.innerHTML = skeleton(page);

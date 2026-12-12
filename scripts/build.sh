@@ -23,6 +23,19 @@ else
 fi
 
 mkdir -p app/bin
+
+# 生命周期脚本必须是 LF：Windows 上编辑过一遍就会变成 CRLF，
+# 飞牛那边 bash 会报 "$'\r': command not found"，表现为「应用启动失败 code 10500」、
+# 安装时则是 code 10237，两个错误码都看不出是换行符的问题。
+echo "==> 统一生命周期脚本换行符"
+for f in cmd/* manifest; do
+  [ -f "$f" ] || continue
+  if grep -q $'\r' "$f" 2>/dev/null; then
+    sed -i 's/\r$//' "$f"
+    echo "    $f 已转为 LF"
+  fi
+  chmod 755 "$f" 2>/dev/null || true
+done
 for ARCH in $ARCHS; do
   echo "==> 编译后端 (linux/$ARCH) v${VERSION} build ${BUILD}"
   (

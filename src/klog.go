@@ -67,11 +67,13 @@ func klogDevice(raw string) string {
 }
 
 // klogRaw 取内核日志原文（时间 + 消息）
+// 非 root 时 dmesg 会被内核拒绝（dmesg_restrict），直接走 journalctl -k；
+// 否则会把「dmesg: read kernel buffer failed」当成一条日志显示出来。
 func klogRaw(days int) [][2]string {
 	var out [][2]string
-	if hasCmd("dmesg") {
+	if perm.Root && hasCmd("dmesg") {
 		txt, err := runCmd("dmesg", "--time-format", "iso", "-l", "err,warn,crit,alert,emerg")
-		if err == nil || txt != "" {
+		if err == nil {
 			for _, line := range strings.Split(txt, "\n") {
 				line = strings.TrimSpace(line)
 				if line == "" {
@@ -88,7 +90,7 @@ func klogRaw(days int) [][2]string {
 			}
 		}
 	}
-	if len(out) == 0 && hasCmd("journalctl") {
+	if len(out) == 0 && hasCmd("journalctl") && perm.Journal {
 		since := "-" + strconv.Itoa(days) + " days"
 		txt, _ := runCmd("journalctl", "-k", "--since", since, "-o", "short-iso", "--no-pager")
 		for _, line := range strings.Split(txt, "\n") {
