@@ -15,6 +15,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -47,36 +49,59 @@ func (it ClItem) withSize() ClItem {
 	return it
 }
 
-// parseHumanSize 把 docker / du 那种「1.2GB」「399MB」「0B」解析成字节数
-func parseHumanSize(s string) uint64 {
+// clSizeTokenRe 从任意一段文本里取「数字 + 可选单位」：1.2GB / 38.2M / 1.5 GiB / 512
+var clSizeTokenRe = regexp.MustCompile(`(?i)([0-9]+(?:\.[0-9]+)?)\s*([kmgt]i?b?|b)?`)
+
+// parseHumanSize 把 docker / du / journalctl 那种尺寸解析成字节数。
+//
+//	· 单位大小写不敏感，允许小数与中间空格：1.2GB / 1.2 GB / 38.2M / 1.5 GiB
+//	· B/K/KB/KiB/M/MB/MiB/G/GB/GiB/T/TB/TiB；KiB 系按 1024，其余按 1000
+//	· journalctl --disk-usage 输出的是整句（"Archived and active journals take up 38.2M
+//	  in the file system."），所以只取句子里第一个尺寸，其余文字忽略
+//	· 解析不出来返回 0（调用方都用 0 表示「没有可清的东西」）
+func parseHumanSize(s string) int64 {
 	s = strings.TrimSpace(s)
-	if s == "" {
+	idx := clSizeTokenRe.FindStringSubmatchIndex(s)
+	if idx == nil {
 		return 0
 	}
-	mult := uint64(1)
-	switch {
-	case strings.HasSuffix(s, "kB"), strings.HasSuffix(s, "KB"):
-		s, mult = strings.TrimSuffix(strings.TrimSuffix(s, "kB"), "KB"), 1000
-	case strings.HasSuffix(s, "MB"):
-		s, mult = strings.TrimSuffix(s, "MB"), 1000*1000
-	case strings.HasSuffix(s, "GB"):
-		s, mult = strings.TrimSuffix(s, "GB"), 1000*1000*1000
-	case strings.HasSuffix(s, "TB"):
-		s, mult = strings.TrimSuffix(s, "TB"), 1000*1000*1000*1000
-	case strings.HasSuffix(s, "KiB"):
-		s, mult = strings.TrimSuffix(s, "KiB"), 1024
-	case strings.HasSuffix(s, "MiB"):
-		s, mult = strings.TrimSuffix(s, "MiB"), 1024*1024
-	case strings.HasSuffix(s, "GiB"):
-		s, mult = strings.TrimSuffix(s, "GiB"), 1024*1024*1024
-	case strings.HasSuffix(s, "B"):
-		s = strings.TrimSuffix(s, "B")
+	num := s[idx[2]:idx[3]]
+	unit := ""
+	if idx[4] >= 0 {
+		unit = strings.ToLower(s[idx[4]:idx[5]])
 	}
-	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-	if err != nil {
+	// "1XB" 这种「数字后面跟了不相干的字母」当没写尺寸处理，不要读成 1 字节
+	if unit == "" && idx[1] < len(s) && isASCIILetter(s[idx[1]]) {
 		return 0
 	}
-	return uint64(v * float64(mult))
+	v, err := strconv.ParseFloat(num, 64)
+	if err != nil || v <= 0 {
+		return 0
+	}
+	mult := float64(1)
+	switch unit {
+	case "k", "kb":
+		mult = 1000
+	case "kib":
+		mult = 1024
+	case "m", "mb":
+		mult = 1000 * 1000
+	case "mib":
+		mult = 1024 * 1024
+	case "g", "gb":
+		mult = 1000 * 1000 * 1000
+	case "gib":
+		mult = 1024 * 1024 * 1024
+	case "t", "tb":
+		mult = 1000 * 1000 * 1000 * 1000
+	case "tib":
+		mult = 1024 * 1024 * 1024 * 1024
+	}
+	return int64(math.Round(v * mult))
+}
+
+func isASCIILetter(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }
 
 type ClCfg struct {
@@ -128,6 +153,17 @@ func clLoadCfg() ClCfg {
 	cfg := ClCfg{Auto: true}
 	if b, err := os.ReadFile(dataPath("clean_cfg.json")); err == nil {
 		_ = json.Unmarshal(b, &cfg)
+	}
+	// 老配置文件里可能留着没校验过的扫描根（旧版本只判 HasPrefix("/vol")），
+	// 读进来再过一遍闸门，不合法就回落 auto，别让历史脏数据变成删除目标
+	if len(cfg.ScanRoots) > 0 {
+		if roots, err := clNormRoots(cfg.ScanRoots); err == nil {
+			cfg.ScanRoots = roots
+		} else {
+			clLogf("清理范围的扫描根不合法，回落到 auto：%v", err)
+			cfg.Auto = true
+			cfg.ScanRoots = nil
+		}
 	}
 	cfg.Volumes = clVolumes()
 	if cfg.Auto || len(cfg.ScanRoots) == 0 {
@@ -299,18 +335,18 @@ func clDocker(force bool) clDockerInfo {
 				continue
 			}
 			img := clDfImage{Repo: f[0], Tag: f[1], ID: f[2]}
-			img.Size = int64(parseHumanSize(f[len(f)-4]))
-			img.Shared = int64(parseHumanSize(f[len(f)-3]))
-			img.Unique = int64(parseHumanSize(f[len(f)-2]))
+			img.Size = parseHumanSize(f[len(f)-4])
+			img.Shared = parseHumanSize(f[len(f)-3])
+			img.Unique = parseHumanSize(f[len(f)-2])
 			img.Containers = iatoi(f[len(f)-1])
 			info.Images = append(info.Images, img)
 		case "volumes":
 			if len(f) >= 2 {
-				info.Volumes = append(info.Volumes, clDfVolume{Name: f[0], Links: iatoi(f[1]), Size: int64(parseHumanSize(f[len(f)-1]))})
+				info.Volumes = append(info.Volumes, clDfVolume{Name: f[0], Links: iatoi(f[1]), Size: parseHumanSize(f[len(f)-1])})
 			}
 		case "build":
 			if len(f) >= 3 {
-				info.Build += int64(parseHumanSize(f[2]))
+				info.Build += parseHumanSize(f[2])
 			}
 		}
 	}
@@ -478,7 +514,7 @@ func clJournalBytes() int64 {
 	// "Archived and active journals take up 38.2M in the file system."
 	for _, f := range strings.Fields(out) {
 		if len(f) > 1 && (strings.HasSuffix(f, "M") || strings.HasSuffix(f, "G") || strings.HasSuffix(f, "K") || strings.HasSuffix(f, "B")) {
-			if v := int64(parseHumanSize(f)); v > 0 {
+			if v := parseHumanSize(f); v > 0 {
 				return v
 			}
 		}
@@ -494,7 +530,7 @@ func clScanJournal() []ClItem {
 	return []ClItem{ClItem{
 		Path: "journal", Label: "systemd 运行日志（journal）", Category: "journal",
 		Size: sz, Count: 1, Risk: "safe", Arg: "journal",
-		Note: "systemd 的二进制日志，收缩到最近 50 MB，不影响当前日志写入",
+		Note:   "systemd 的二进制日志，收缩到最近 50 MB，不影响当前日志写入",
 		Sample: []string{"journalctl --vacuum-size=50M（当前 " + fmtBytes(uint64(sz)) + "）"},
 	}.withSize()}
 }
@@ -567,7 +603,7 @@ func clScanBuildCache() []ClItem {
 	return []ClItem{ClItem{
 		Path: "buildcache", Label: "Docker 构建缓存", Category: "buildcache",
 		Size: info.Build, Count: 0, Risk: "safe", Arg: "buildcache",
-		Note: "docker build 的层缓存（buildx 共享缓存），删除后下次构建稍慢；docker system df 显示 0B 是它不算共享部分，以这里为准",
+		Note:   "docker build 的层缓存（buildx 共享缓存），删除后下次构建稍慢；docker system df 显示 0B 是它不算共享部分，以这里为准",
 		Sample: []string{"共 " + fmtBytes(uint64(info.Build)) + " 可回收缓存，清理时用 docker builder prune -a"},
 	}.withSize()}
 }
@@ -589,7 +625,9 @@ func clScanImages() []ClItem {
 		name := im.Repo + ":" + im.Tag
 		id := full[im.ID]
 		if id == "" {
-			id = "sha256:" + im.ID
+			// 查不到完整 ID 就退回 12 位短 ID：docker rmi 认短 ID，而 clCheckArg 现在只收
+			// sha256:<64 hex> 或 12-64 位 hex，拼一个假的 "sha256:短ID" 会被自己的闸门拒掉
+			id = im.ID
 		}
 		out = append(out, ClItem{
 			Path: id, Label: "未使用镜像 " + name, Category: "images",
@@ -871,48 +909,159 @@ func clScanKind(kind string) ([]ClItem, int64) {
 
 /* ---------------- 清理 ---------------- */
 
+// 允许清理的路径根：/var、/tmp、/run（系统垃圾）与 /volN（数据卷）
 var clSafePathRe = regexp.MustCompile(`^(/var/|/tmp(/|$)|/vol[0-9]+/|/run/)`)
 var clIDRe = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
 var clVolNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
+// 镜像只认两种写法：完整摘要 "sha256:" + 64 位小写十六进制，或 docker 的短 ID（12-64 位 hex，
+// `docker rmi` 同样认）。以前只校验 "sha256:" 前缀，`sha256:abc; rm -rf /` 这种也能过
+// （虽然 clRun 用 argv 不是 shell，打不出注入，但会把垃圾参数喂给 docker rmi）。
+var clImageDigestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// clProtectedDirs：这些目录**本身**不能当清理目标（一删就是系统级事故）。
+// 只拦「等于」，不拦「在它下面」：/var/log 下的轮转包、/vol1/@appdata/<app> 仍然可清。
+var clProtectedDirs = map[string]bool{
+	"/": true, "/bin": true, "/boot": true, "/dev": true, "/etc": true,
+	"/home": true, "/lib": true, "/lib32": true, "/lib64": true, "/media": true,
+	"/mnt": true, "/opt": true, "/proc": true, "/root": true, "/run": true,
+	"/sbin": true, "/srv": true, "/sys": true, "/tmp": true, "/usr": true, "/var": true,
+	"/usr/bin": true, "/usr/lib": true, "/usr/lib64": true, "/usr/local": true,
+	"/usr/sbin": true, "/usr/share": true, "/usr/trim": true,
+	"/var/apps": true, "/var/cache": true, "/var/lib": true, "/var/tmp": true,
+}
+
+// 数据卷的「根」同样不能整体清掉：具体东西都在 /volN/<用户或分类>/ 之下
+var clVolProtectedRe = regexp.MustCompile(`^/vol[0-9]+$|^/vol[0-9]+/(@appdata|@appcenter-downloads)$`)
+
+// 扫描根只允许落在数据卷上
+var clVolRootOKRe = regexp.MustCompile(`^/vol[0-9]+(/|$)`)
+
+// clKindMinDepth 各 kind 的最低目录层数（= 斜杠个数）。
+// 默认 2（/a/b）；residue 是唯一直接 os.RemoveAll 的分支，要求 3（/a/b/c），
+// 免得有人把 /vol1/1000（用户家目录）或 /tmp/build 当「残留目录」整棵删掉。
+var clKindMinDepth = map[string]int{"residue": 3}
+
+func clLogf(format string, args ...any) { log.Printf("[clean] "+format, args...) }
+
+// clHasDotDot 只把 .. 当「路径段」拦；文件名里的 a..b 不算穿越
+func clHasDotDot(p string) bool {
+	for _, seg := range strings.Split(p, "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+// clCheckCleanPath 清理目标的路径闸门，顺序执行、任一不满足即拒：
+//  1. 不许出现 .. 段（在原始串上判，别指望 Clean 兜底）
+//  2. filepath.Clean 归一后再判，结尾斜杠绕不过去（/var/ → /var）
+//  3. 必须是绝对路径
+//  4. Clean 后不得等于保护名单里的目录 / 卷根
+//  5. 至少要有 kind 要求的层数
+//  6. 必须落在白名单根（/var、/tmp、/run、/volN）之下
+func clCheckCleanPath(kind, arg string) error {
+	if clHasDotDot(arg) {
+		return fmt.Errorf("参数不合法：不允许 .. 穿越")
+	}
+	clean := filepath.Clean(arg)
+	if !strings.HasPrefix(clean, "/") {
+		return fmt.Errorf("路径必须是绝对路径：%s", arg)
+	}
+	if clProtectedDirs[clean] || clVolProtectedRe.MatchString(clean) {
+		return fmt.Errorf("路径不允许清理（系统目录或卷根）：%s", clean)
+	}
+	// 先判「是不是允许清理的根」，再判层数：/etc/passwd 报「路径不允许清理」比
+	// 报「层数不足」更说得清问题
+	if !clSafePathRe.MatchString(clean) {
+		return fmt.Errorf("路径不允许清理：%s", clean)
+	}
+	minDepth := 2
+	if d, ok := clKindMinDepth[kind]; ok {
+		minDepth = d
+	}
+	if strings.Count(clean, "/") < minDepth {
+		return fmt.Errorf("路径层数不足，不允许清理：%s", clean)
+	}
+	return nil
+}
+
+// clNormRoots 归一化清理范围里的扫描根：去空白 → 拦 .. → Clean → 必须在 /volN 下
+func clNormRoots(in []string) ([]string, error) {
+	out := []string{}
+	for _, raw := range in {
+		p := strings.TrimSpace(raw)
+		if p == "" {
+			continue
+		}
+		if clHasDotDot(p) {
+			return nil, fmt.Errorf("扫描目录不合法（不允许 .. 穿越）：%s", p)
+		}
+		clean := filepath.Clean(p)
+		if clProtectedDirs[clean] {
+			return nil, fmt.Errorf("扫描目录不合法（系统目录）：%s", clean)
+		}
+		if !clVolRootOKRe.MatchString(clean) {
+			return nil, fmt.Errorf("扫描目录不合法（只允许 /vol 下的数据卷）：%s", clean)
+		}
+		out = append(out, clean)
+	}
+	return out, nil
+}
+
 func clCheckArg(kind, arg string) error {
 	if arg == "" {
+		clLogf("拒绝清理 kind=%s：缺少参数", kind)
 		return fmt.Errorf("缺少参数")
 	}
-	if strings.Contains(arg, "..") {
-		return fmt.Errorf("参数不合法")
+	if clHasDotDot(arg) {
+		clLogf("拒绝清理 kind=%s arg=%q：不允许 .. 穿越", kind, arg)
+		return fmt.Errorf("参数不合法：不允许 .. 穿越")
 	}
 	switch kind {
 	case "journal", "dangling", "buildcache":
 		return nil
-	case "images":
-		if !strings.HasPrefix(arg, "sha256:") && !clIDRe.MatchString(arg) {
-			return fmt.Errorf("镜像 ID 不合法")
+	case "tmpfiles":
+		// 这一类只清 /tmp 下 7 天以上的文件，arg 不参与删除路径（clRun 里写死 /tmp）；
+		// 这里只钉住「扫描器只会给 /tmp」这个约定，别的一律拒，避免有人以为 arg 有效
+		if filepath.Clean(arg) != "/tmp" {
+			clLogf("拒绝清理 kind=tmpfiles arg=%q：只接受 /tmp", arg)
+			return fmt.Errorf("路径不允许清理：%s", arg)
 		}
 		return nil
-	case "stopped", "dockerlogs":
-		if kind == "stopped" && !clIDRe.MatchString(arg) {
-			return fmt.Errorf("容器 ID 不合法")
+	case "images":
+		if !clImageDigestRe.MatchString(arg) && !clIDRe.MatchString(arg) {
+			clLogf("拒绝清理 kind=images arg=%q：镜像 ID 必须是 sha256:<64 位小写 hex> 或 12-64 位短 ID", arg)
+			return fmt.Errorf("镜像 ID 不合法：%s", arg)
 		}
-		if kind == "dockerlogs" && !clSafePathRe.MatchString(arg) {
-			return fmt.Errorf("日志路径不合法")
+		return nil
+	case "stopped":
+		if !clIDRe.MatchString(arg) {
+			clLogf("拒绝清理 kind=stopped arg=%q：容器 ID 不是 12-64 位 hex", arg)
+			return fmt.Errorf("容器 ID 不合法")
 		}
 		return nil
 	case "volumes":
 		if !clVolNameRe.MatchString(arg) {
+			clLogf("拒绝清理 kind=volumes arg=%q：卷名不合法", arg)
 			return fmt.Errorf("卷名不合法")
 		}
 		return nil
 	case "residue":
 		if strings.HasPrefix(arg, "dpkg:") {
 			if !clVolNameRe.MatchString(strings.TrimPrefix(arg, "dpkg:")) {
+				clLogf("拒绝清理 kind=residue arg=%q：包名不合法", arg)
 				return fmt.Errorf("包名不合法")
 			}
 			return nil
 		}
 	}
-	if !clSafePathRe.MatchString(arg) {
-		return fmt.Errorf("路径不允许清理：%s", arg)
+	// 剩下的都是「按路径删东西」的类别（aptcache / varlogs / coredump / dockerlogs /
+	// recycle / fpk / mediacache / residue 的目录分支），统一走路径闸门
+	if err := clCheckCleanPath(kind, arg); err != nil {
+		clLogf("拒绝清理 kind=%s arg=%q：%v", kind, arg, err)
+		return err
 	}
 	return nil
 }
@@ -1059,7 +1208,7 @@ func clDockerPrune(args []string, label string) (int64, string, error) {
 	for _, line := range strings.Split(out, "\n") {
 		if i := strings.Index(strings.ToLower(line), "total reclaimed space:"); i >= 0 {
 			s := strings.TrimSpace(line[i+len("total reclaimed space:"):])
-			freed = int64(parseHumanSize(s))
+			freed = parseHumanSize(s)
 		}
 	}
 	invalidateDockerCache()
@@ -1194,19 +1343,24 @@ func apiCleanScope(w http.ResponseWriter, r *http.Request) {
 	}
 	var body ClCfg
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		fail(w, fmt.Errorf("参数不对：%s", err.Error()))
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "参数不对：" + err.Error()})
 		return
 	}
-	cfg := ClCfg{Auto: body.Auto}
-	for _, p := range body.ScanRoots {
-		p = strings.TrimSpace(p)
-		if strings.HasPrefix(p, "/vol") {
-			cfg.ScanRoots = append(cfg.ScanRoots, p)
-		}
+	// 扫描根逐个归一化：Clean、拦 ..、只允许 /volN；有一个不合法就整个请求 400，
+	// 不静默丢弃（否则用户以为保存成功，实际范围被悄悄改成了默认的 auto）
+	roots, err := clNormRoots(body.ScanRoots)
+	if err != nil {
+		clLogf("拒绝保存清理范围：%v", err)
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		return
 	}
+	cfg := ClCfg{Auto: body.Auto, ScanRoots: roots}
 	for _, p := range body.Exclude {
 		p = strings.TrimSpace(p)
-		if strings.HasPrefix(p, "/") && !strings.Contains(p, "..") {
+		if p == "" || clHasDotDot(p) {
+			continue
+		}
+		if p = filepath.Clean(p); strings.HasPrefix(p, "/") {
 			cfg.Exclude = append(cfg.Exclude, p)
 		}
 	}
