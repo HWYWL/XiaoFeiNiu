@@ -77,9 +77,11 @@ xiaofeiniu/
 │   ├── store.go          # 设置、通知、阈值巡检
 │   └── web/              # 前端（index.html / app.js / pages*.js / style.css）
 └── scripts/
-    ├── build.sh          # 编译 + fnpack 打包
+    ├── build.sh          # 编译 + fnpack 打包 + 包内权限修补
+    ├── fix_fpk_perms.py  # 修补 fpk 内 mode（Windows 版 fnpack 会写成 0666）
+    ├── deploy.py         # 一键部署到 NAS：上传 -> install-fpk -> 启动 -> 自检
     ├── make_icon.py      # 生成图标
-    └── deploy_test.py    # 推到 NAS 跑临时实例（调试用）
+    └── deploy_test.py    # 推前端到 NAS 跑临时实例（只调页面时用）
 ```
 
 ## 构建
@@ -94,7 +96,40 @@ ARCH=arm64 bash scripts/build.sh     # 只编单个架构（调试用）
 一个 `.fpk` 里同时带 `bin/xiaofeiniu-arm64` 和 `bin/xiaofeiniu-amd64`，
 启动脚本按 `uname -m` 自动挑选，arm 与 x86 设备装同一个包即可。
 
-产物：`XiaoFeiNiu.fpk`（双架构约 8.3MB；包内 appname 仍是 `com.yi.xiaofeiniu`，只是文件名用产品名）。
+产物：`XiaoFeiNiu.fpk`（双架构约 9.1MB；包内 appname 仍是 `com.yi.xiaofeiniu`，只是文件名用产品名）。
+
+### 包内权限位
+
+Windows 版 fnpack 会把包内每个条目写成 `0666`（NTFS 没有 unix 权限位，Go 的 `os.Stat` 固定返回 `0666`）。
+应用中心执行生命周期脚本时就会 `fork/exec .../cmd/install_init: permission denied`，
+安装失败报 `10237`、启动失败报 `10500`，两个错误码都看不出是权限位的问题。
+
+`build.sh` 因此会在打包后跑 `scripts/fix_fpk_perms.py` 做字节级修补：只重写 tar 头部的 mode 字段
+（`cmd/*` → 0755，其余 → 0644），文件内容一个字节不动，所以 `META-INF/checksums.json` 与签名依然有效。
+单独使用：`python scripts/fix_fpk_perms.py XiaoFeiNiu.fpk`。
+
+## 本地部署
+
+```bash
+python scripts/deploy.py             # 默认 172.16.10.127 / yi
+NAS_HOST=192.168.200.1 python scripts/deploy.py
+python scripts/deploy.py --no-start  # 只装不启动
+```
+
+脚本做四件事：上传 fpk → `appcenter-cli install-fpk`（与应用中心「手动安装」、商店下载安装同一条路径）
+→ 等 socket 就绪后启动 → 打印状态、进程身份与 `/api/perm`。
+
+版本号没变时 `install-fpk` 只会回一句 `is installed` 而不真的重装，所以脚本会自动走
+「备份 data → 卸载 → 安装 → 还原 data」，本地迭代不会丢体检历史与设置（`--no-force` 可关掉）。
+
+> **`appcenter-cli install-local` 用不了（飞牛 1.0.2 的问题，不是包的问题）**
+>
+> `install-local` 会把解包目录 `/tmp/appcenter.pack.<ts>` 的属主改成包用户，**再把该目录 chmod 成 644**。
+> 目录没有 `x` 位，包用户进不去，exec 前的 chdir 直接失败，最终仍报
+> `10237: fork/exec /tmp/appcenter.pack.<ts>/cmd/install_init: permission denied`。
+> 实测：同一份包 `install-fpk` 完全正常；把 `install_init` 换成 `/bin/true` 或 777 + 属主改成包用户
+> 也照样失败；只有 `run-as: root` 的包（应用中心以 root 执行，`CAP_DAC_OVERRIDE` 无视 644）才能过。
+> 该临时目录由应用中心自己创建，包内无法干预，所以本地安装统一走 `install-fpk`。
 
 ## 安装
 

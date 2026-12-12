@@ -83,6 +83,19 @@ if [ -f "$ROOT/com.yi.xiaofeiniu.fpk" ]; then
   mv -f "$ROOT/com.yi.xiaofeiniu.fpk" "$ROOT/XiaoFeiNiu.fpk"
 fi
 
+# Windows 版 fnpack 把每个条目都写成 0666（NTFS 没有 unix 权限位），
+# 应用中心执行生命周期脚本时直接 "fork/exec .../cmd/install_init: permission denied"，
+# 安装报 10237、启动报 10500。这里做字节级修补，只改 tar 头 mode 不动内容，
+# 因此 checksums.json 与签名仍然有效。
+if [ -f "$ROOT/XiaoFeiNiu.fpk" ]; then
+  echo "==> 修正包内权限位"
+  if [ -n "$PY" ]; then
+    "$PY" scripts/fix_fpk_perms.py "$ROOT/XiaoFeiNiu.fpk"
+  else
+    echo "    没有 python，跳过：包内 cmd/* 会是 0666，安装必然报 10237"
+  fi
+fi
+
 if tar -tzf "$ROOT/XiaoFeiNiu.fpk" 2>/dev/null | grep -q "^META-INF/"; then
   echo "    包类型：已签名（META-INF 完整，可提交上架）"
 else

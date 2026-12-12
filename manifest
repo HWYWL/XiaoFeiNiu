@@ -1,5 +1,5 @@
 appname               = com.yi.xiaofeiniu
-version               = 1.12.7
+version               = 1.12.8
 display_name          = 小肥牛面板
 desc                  = 小肥牛面板（XiaoFeiNiu Panel）是飞牛 fnOS 上的一站式系统管家：首页总览、一键体检、威胁防护、网络连接与网络工具、服务进程、通知中心、硬盘存储、硬件信息、Docker、快捷桌面、应用商店、系统清理、空间分析、访问总览与内网穿透，全部数据取自本机，不外传。
 platform              = all
@@ -14,4 +14,4 @@ service_port          = 38090
 checkport             = true
 ctl_stop              = true
 os_min_version        = 1.1.3100
-changelog             = 按飞牛应用商店要求改为非 root 运行（run-as: package）：面板以应用用户启动，不再需要 root。Docker、日志、硬件、网络连接、存储信息、应用列表等照常可用（经 docker / disk / adm 组授权）；需要系统权限的几处（SMART 详情、服务启停、防火墙、抓包、清理系统目录、磁盘测速、应用安装卸载、桌面图标）保留入口并说明为什么不可用、该去飞牛系统哪里操作。内置「本机终端」已移除（它原先给的是 root shell）。
+changelog             = 修复安装与启动失败（应用中心报 10237 安装失败、10500 启动失败）：包内启动脚本没有可执行权限，安装后应用起不来。现已修正，安装与升级一次成功。运行方式不变：按应用商店要求以应用用户运行（run-as: package），Docker、日志、硬件等经 docker / disk / adm 组照常可用，SMART 详情、服务启停、防火墙等需要系统权限的操作保留入口并说明原因与去处；内置「本机终端」已移除。
