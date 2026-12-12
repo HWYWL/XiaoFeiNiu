@@ -1,5 +1,5 @@
 appname               = com.yi.xiaofeiniu
-version               = 1.12.8
+version               = 1.12.9
 display_name          = 小肥牛面板
 desc                  = 小肥牛面板（XiaoFeiNiu Panel）是飞牛 fnOS 上的一站式系统管家：首页总览、一键体检、威胁防护、网络连接与网络工具、服务进程、通知中心、硬盘存储、硬件信息、Docker、快捷桌面、应用商店、系统清理、空间分析、访问总览与内网穿透，全部数据取自本机，不外传。
 platform              = all
@@ -14,4 +14,4 @@ service_port          = 38090
 checkport             = true
 ctl_stop              = true
 os_min_version        = 1.1.3100
-changelog             = 修复安装与启动失败（应用中心报 10237 安装失败、10500 启动失败）：包内启动脚本没有可执行权限，安装后应用起不来。现已修正，安装与升级一次成功。运行方式不变：按应用商店要求以应用用户运行（run-as: package），Docker、日志、硬件等经 docker / disk / adm 组照常可用，SMART 详情、服务启停、防火墙等需要系统权限的操作保留入口并说明原因与去处；内置「本机终端」已移除。
+changelog             = socket 只对网关开放：应用 socket 改为 0660 并只授权网关，连接时校验对端身份，TCP 监听默认关闭（调试用 APP_TCP=1）；清理页修掉四处真问题（系统目录可被当作残留整棵删除、journal 大小解析失败导致该项永远扫不出、镜像 ID 只验前缀、扫描根可被 ../ 带出数据卷）；硬盘页补齐 eMMC/MMC 的型号、序列号、寿命与预判状态（SMART 通道 smartctl 不支持 MMC，已如实说明）；需要系统权限的地方改成可跳转飞牛对应页面；网络连接、存储、监控大屏的轮询改为增量更新，不再每 2 秒重建整块 DOM。

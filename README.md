@@ -5,7 +5,7 @@
 
 - 单二进制、无外部依赖（不依赖 Python / Node / Docker），装完即用
 - 全部数据取自本机 `/proc`、`/sys`、`docker`、`systemctl`、`ss`，不上传任何信息
-- 前后端一体打包为 `.fpk`，走飞牛统一网关（Unix Socket + `127.0.0.1:38090`）
+- 前后端一体打包为 `.fpk`，走飞牛统一网关（Unix Socket；`127.0.0.1:38090` 的 TCP 监听默认关闭，调试时 `APP_TCP=1`）
 - 开销小：首页总览走结果缓存 + 后台重建（响应 10ms 内），静态资源 gzip + ETag（首屏 891KB → 251KB），
   Docker / 空间分析 / 硬件三个脚本进页面再加载，标签页切到后台时轮询自动暂停
 - 动效克制：切页淡入上浮、卡片按顺序轻微错开、表格行淡入、弹窗缩放入场、骨架流光；悬停与按压都有反馈，
@@ -81,7 +81,8 @@ xiaofeiniu/
     ├── fix_fpk_perms.py  # 修补 fpk 内 mode（Windows 版 fnpack 会写成 0666）
     ├── deploy.py         # 一键部署到 NAS：上传 -> install-fpk -> 启动 -> 自检
     ├── make_icon.py      # 生成图标
-    └── deploy_test.py    # 推前端到 NAS 跑临时实例（只调页面时用）
+    ├── deploy_test.py    # 推前端到 NAS 跑临时实例（只调页面时用）
+    └── regression/       # 回归验收：CDP 布局/重试断言 + Go 单测（见 scripts/regression/README.md）
 ```
 
 ## 构建
@@ -136,12 +137,27 @@ python scripts/deploy.py --no-start  # 只装不启动
 到 [Releases](https://github.com/HWYWL/XiaoFeiNiu/releases/latest) 下载最新 `XiaoFeiNiu.fpk`，或者本地打包（见上）。
 
 飞牛桌面 → 应用中心 → 手动安装 → 选择 `XiaoFeiNiu.fpk`。
-安装后应用入口在桌面/应用列表里，地址为 `/app/com-yi-xiaofeiniu/`（网关），服务同时监听 `127.0.0.1:38090`。
+安装后应用入口在桌面/应用列表里，地址为 `/app/com-yi-xiaofeiniu/`（网关，走 unix socket）。`127.0.0.1:38090` 的 TCP 监听默认关闭（见下方权限说明），本地调试要直连时需要 `APP_TCP=1`。
 
 > 网关前缀必须等于 appname 把点换成横线的结果（`com.yi.xiaofeiniu` → `/app/com-yi-xiaofeiniu`），
 > 否则应用中心会记录 `has socket prefix [...] but it is not valid` 并拒绝注册路由，桌面窗口直接显示 `Not Found`。
 
 卸载不会删除 `/vol1/@appconf` 之外的数据目录（`TRIM_PKGVAR/data`），重装后体检历史与通知还在。
+
+## 回归验收
+
+改前端布局、改「3 秒补公网 IP」那条路径、改清理/设置/权限相关 Go 逻辑之前，先跑一遍这几条命令：
+
+```bash
+bash scripts/regression/run_all.sh      # 八档布局 + #rmBody 逐字节 + 重试行为 + go test/go vet
+bash scripts/regression/go_test.sh      # 只跑 Go 单测（Windows 上会交叉编译后交给 WSL 执行）
+```
+
+`run_all.sh` 会自己起 headless Edge 和本地 fixture（`127.0.0.1:8900` / `8904`，数据是脱敏后的真实快照），
+不需要连 NAS、不需要 root；缺浏览器 / 缺 node / 缺 python 时会明确跳过并给出原因（退出码 3，跳过不等于通过）。
+退出码：`0` 全过、`1` 有断言失败、`3` 有步骤被跳过。
+
+单个脚本的用法、断言清单与失败排查见 [`scripts/regression/README.md`](scripts/regression/README.md)。
 
 ## 接口
 
@@ -161,6 +177,7 @@ GET  /api/remote            GET  /api/about
 ## 说明
 
 - **应用以包用户运行**（`config/privilege` 里 `run-as: package`，用户名 `com.yi.xiaofeiniu`），加入 `disk` / `docker` / `adm` 三个组：分别用于读块设备、连 `docker.sock`、读内核日志。应用商店不允许第三方应用以 root 运行，本版按审核要求改掉了。
+- **socket 只对网关开放**：`app.sock` 从 0666 收到 **0660**，再用 ACL 单独授权网关用户 `www-data`（`setfacl -m u:www-data:rw`），Accept 之后还会用 `SO_PEERCRED` 校验对端 uid，只放行 root 与 `www-data`——其它本机账号即使有 shell 也不能直连 socket 调 API。系统缺 `setfacl` 或 ACL 没生效时会自动退回 0666 并在日志里写告警（宁可放宽也不让网关连不上、UI 打不开）。飞牛的 `trimafs2` 对 `Administrators` 组账号有兜底放行，所以权限位对管理员账号不一定拦得住，真正把关的是 `SO_PEERCRED` 这层；平台以后若换代理用户，可用 `APP_SOCK_PEER_ALLOW_UID=0,712,...` 追加放行 uid，`APP_SOCK_PEER_ENFORCE=0` 则退回只记录不拦截。部署后可用 `python scripts/check_socket_guard.py` 自检权限位、ACL、直连是否被拒、网关是否 200。（TCP 反方向同理：`127.0.0.1:38090` 与 socket 是同一套 API、同样没有任何鉴权，而 TCP 拿不到对端 uid 没法做校验，所以默认**不监听**，只有显式 `APP_TCP=1` 才开，仅供本地调试。）
 - 因此**系统级操作不可用**：SMART 详情、服务启停、防火墙、抓包、清理系统目录、磁盘测速、应用安装卸载、写飞牛桌面图标。这些页面/按钮保留入口，点了会直接说明「需要系统权限，请到飞牛系统的对应页面操作」，不会出现点了没反应。
 - 空间分析需要先授权：飞牛「应用设置 → 授权目录」里给本应用添加要统计的目录（只读即可），否则页面会提示未授权。
 - Docker、日志、硬件信息、网络连接、存储容量、应用列表仍然完整可用（靠上面三个用户组）。
