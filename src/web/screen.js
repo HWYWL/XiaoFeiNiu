@@ -282,13 +282,15 @@ function bsPaintKpis(d) {
       num = Number(num).toFixed(1);
     }
     if (vb) {
-      vb.textContent = num;
-      vb.style.color = r.lv === 'danger' ? BS.red : r.lv === 'warn' ? BS.amber : r.lv === 'ok' ? BS.text : '#9fb0c6';
+      if (vb.textContent !== num) vb.textContent = num;
+      const col = r.lv === 'danger' ? BS.red : r.lv === 'warn' ? BS.amber : r.lv === 'ok' ? BS.text : '#9fb0c6';
+      if (vb.__c !== col) { vb.__c = col; vb.style.color = col; }
     }
-    if (ub) ub.textContent = unit;
+    if (ub) xfSetText(ub, unit);
     if (chip) {
-      chip.className = 'bs-chip is-' + r.lv;
-      chip.textContent = r.chip;
+      const cls = 'bs-chip is-' + r.lv;
+      if (chip.className !== cls) chip.className = cls;
+      xfSetText(chip, r.chip);
     }
     bsSpark(card.querySelector('[data-spark]'), series[c.k], c.color);
   });
@@ -417,11 +419,11 @@ function bsSyncMap(d) {
   if (!document.getElementById('bsMap')) card.innerHTML = bsPanelMap(d);
   const f = bsMapFields(d);
   const badge = document.getElementById('bsMapBadge');
-  if (badge) badge.textContent = f.badge;
+  if (badge) xfSetText(badge, f.badge);
   const note = document.getElementById('bsMapNote');
-  if (note) note.textContent = f.note;
+  if (note) xfSetText(note, f.note);
   const cap = document.getElementById('bsMapCap');
-  if (cap) cap.textContent = f.cap;
+  if (cap) xfSetText(cap, f.cap);
   let pin = document.getElementById('bsPin');
   const wrap = card.querySelector('.bs-map');
   if (f.pin && wrap) {
@@ -432,10 +434,12 @@ function bsSyncMap(d) {
       pin.innerHTML = '<i></i><span></span>';
       wrap.appendChild(pin);
     }
-    pin.style.left = f.pin.left + '%';
-    pin.style.top = f.pin.top + '%';
+    const left = f.pin.left + '%';
+    const top = f.pin.top + '%';
+    if (pin.style.left !== left) pin.style.left = left;
+    if (pin.style.top !== top) pin.style.top = top;
     const lb = pin.querySelector('span');
-    if (lb) lb.textContent = f.pin.label;
+    if (lb) xfSetText(lb, f.pin.label);
   } else if (pin) {
     pin.remove();
   }
@@ -626,7 +630,7 @@ function bsPaint(d) {
   const meta = document.getElementById('bsMeta');
   if (meta) {
     const bits = ['本地直连', '本机 ' + ((ov.host || {}).hostname || '—'), 'v' + (d.version || '—'), 'HTTP/1.1'];
-    meta.textContent = bits.join(' · ');
+    xfSetText(meta, bits.join(' · '));
   }
   const inl = document.getElementById('bsInline');
   if (inl) {
@@ -638,15 +642,16 @@ function bsPaint(d) {
     if (nz.length) cpu = nz[nz.length - 1];
   }
     const mem = Number((ov.mem || {}).percent) || 0;
-    inl.innerHTML = [
+    xfSetHTML(inl, [
       `<span><i class="bs-dot is-green"></i>已运行 <b>${esc((ov.host || {}).uptime || ov.uptime_text || '—')}</b></span>`,
       `<span>CPU <b style="color:${bsLevelColor(cpu)}">${cpu.toFixed(0)}%</b></span>`,
       `<span>内存 <b style="color:${bsLevelColor(mem)}">${mem.toFixed(0)}%</b></span>`,
       `<span>连接 <b>${conns}</b></span>`,
-    ].join('');
+    ].join(''));
   }
   bsPaintKpis(d);
-  const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+  // 每块面板独立比对：数据没变就不碰（否则 5 秒一次把整屏 innerHTML 全换掉）
+  const set = (id, html) => xfSetHTML(document.getElementById(id), html);
   set('bsConns', bsPanelConns(d));
   bsSyncMap(d);
   set('bsFlow', bsPanelFlow(d));
@@ -663,10 +668,9 @@ function bsPaint(d) {
 function bsClockTick() {
   const now = new Date();
   const p = (n) => String(n).padStart(2, '0');
-  const c = document.getElementById('bsClock');
-  if (c) c.textContent = `${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`;
-  const dt = document.getElementById('bsDate');
-  if (dt) dt.textContent = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} 周${'日一二三四五六'[now.getDay()]}`;
+  // 只写变了的那个：秒只在跳秒时改，日期一天才改一次（原来每拍都重写两个文本节点）
+  xfSetText(document.getElementById('bsClock'), `${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`);
+  xfSetText(document.getElementById('bsDate'), `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} 周${'日一二三四五六'[now.getDay()]}`);
 }
 
 PAGES.screen = async (view) => {
@@ -750,7 +754,7 @@ PAGES.screen = async (view) => {
       if (!b) return;
       bsRankMode = b.dataset.bsrank;
       const card = document.getElementById('bsRank');
-      if (card) card.innerHTML = bsPanelRank(bsLast || {});
+      if (card) xfSetHTML(card, bsPanelRank(bsLast || {}));
     });
     const wrap = root.querySelector('.bs-map');
     if (wrap && window.ResizeObserver) {

@@ -94,6 +94,7 @@ async function stDiskLoad() {
     stRender();
   } catch (e) {
     const box = document.getElementById('stBody');
+    ST_RATE_CELLS = null;
     if (box) box.innerHTML = `<div class="card"><div class="empty">读取失败：${esc(e.message)}</div></div>`;
   }
 }
@@ -106,26 +107,60 @@ async function stTickRates() {
     const d = await api('/api/st');
     st.data = d;
     const sub = document.getElementById('stSub');
-    if (sub) sub.textContent = `${d.overview.vol_count} 个存储空间 · ${d.overview.disk_count} 块盘 · 读取于 ${d.at}`;
-    // 只刷新读写/温度两列
-    document.querySelectorAll('[data-rw]').forEach((el) => {
-      const n = el.dataset.rw;
-      const k = el.dataset.k;
-      const row = (d.disks || []).find((x) => x.name === n);
-      if (!row) return;
-      if (k === 'r') el.textContent = row.asleep ? '0 B/s' : row.read_text;
-      if (k === 'w') el.textContent = row.asleep ? '0 B/s' : row.write_text;
-      if (k === 't') el.textContent = row.temp;
-    });
+    if (sub) xfSetText(sub, `${d.overview.vol_count} 个存储空间 · ${d.overview.disk_count} 块盘 · 读取于 ${d.at}`);
+    // 只刷新读写/温度两列：节点表在 stRender 后建一次，这里不再 querySelectorAll × find
+    const byName = new Map();
+    (d.disks || []).forEach((x) => byName.set(x.name, x));
+    const cells = stRateCells();
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      const row = byName.get(c.name);
+      if (!row) continue;
+      if (c.k === 'r') stSetCell(c.el, row.asleep ? '0 B/s' : row.read_text);
+      else if (c.k === 'w') stSetCell(c.el, row.asleep ? '0 B/s' : row.write_text);
+      else stSetCell(c.el, row.temp);
+    }
     // 概览条跟着变
     const p = d.overview.used_pct || 0;
     const bar = document.querySelector('.dk-ov-bar > i');
-    if (bar) bar.style.width = Math.min(p, 100) + '%';
+    if (bar) {
+      const w = Math.min(p, 100) + '%';
+      if (bar.style.width !== w) bar.style.width = w;
+    }
   } catch (e) {
     /* 静默：下一轮再试 */
   } finally {
     st.busy = false;
   }
+}
+
+/* 读写/温度三列的节点索引：每次 stRender 之后重建一次（O(n)），轮询时直接遍历 */
+let ST_RATE_CELLS = null;
+
+function stRateCells() {
+  if (ST_RATE_CELLS && ST_RATE_CELLS.length && ST_RATE_CELLS[0].el.isConnected) return ST_RATE_CELLS;
+  const out = [];
+  document.querySelectorAll('#stBody [data-rw]').forEach((el) => {
+    out.push({ el, name: el.dataset.rw, k: el.dataset.k });
+  });
+  ST_RATE_CELLS = out;
+  return out;
+}
+
+/* 只改 <em> 标签后面的文本节点：窄屏下「温度 / 读取 / 写入」这几个标签要留着；
+   值没变时一个字都不写，选区与滚动位置就不会被清掉。 */
+function stSetCell(el, text) {
+  const s = String(text == null ? '' : text);
+  let tn = el.__tn;
+  if (!tn || tn.parentNode !== el) {
+    tn = el.lastChild;
+    if (!tn || tn.nodeType !== 3) {
+      tn = document.createTextNode(s);
+      el.appendChild(tn);
+    }
+    el.__tn = tn;
+  }
+  if (tn.nodeValue !== s) tn.nodeValue = s;
 }
 
 function stRender() {
@@ -135,8 +170,9 @@ function stRender() {
   const body = document.getElementById('stBody');
   if (!body) return;
   const sub = document.getElementById('stSub');
-  if (sub) sub.textContent = `${d.overview.vol_count} 个存储空间 · ${d.overview.disk_count} 块盘 · 读取于 ${d.at}`;
+  if (sub) xfSetText(sub, `${d.overview.vol_count} 个存储空间 · ${d.overview.disk_count} 块盘 · 读取于 ${d.at}`);
 
+  ST_RATE_CELLS = null;          // 整块重建后节点索引作废，下次轮询重建
   body.innerHTML = `
     ${stVerdict(d)}
     ${stOverview(d)}
@@ -541,6 +577,7 @@ function stBadscan(d) {
   </div>`;
 }
 
+// FN_LINK: disk-bench
 function stSpeedtest(d) {
   const st = stState();
   const rows = d.disks || [];
@@ -739,25 +776,27 @@ async function stTickTools() {
   } catch (e) { /* 静默 */ }
 }
 
+/* 三块工具面板都按 HTML 比对后再落盘：进度没变的那一拍一个节点都不动，
+   也不会每 2 秒把正在看的那块面板整块重建（选区、输入焦点都保得住）。 */
 function stPaintScanBody() {
   const st = stState();
   const panel = document.getElementById('stToolPanel');
   if (!panel || !st.data || stState().tool !== 'badscan') return;
-  panel.innerHTML = stBadscan(st.data);
+  xfSetHTML(panel, stBadscan(st.data));
 }
 
 function stPaintSpeedBody() {
   const st = stState();
   const panel = document.getElementById('stToolPanel');
   if (!panel || !st.data || stState().tool !== 'speedtest') return;
-  panel.innerHTML = stSpeedtest(st.data);
+  xfSetHTML(panel, stSpeedtest(st.data));
 }
 
 function stPaintScrubBody() {
   const st = stState();
   const panel = document.getElementById('stToolPanel');
   if (!panel || !st.data || stState().tool !== 'fscheck') return;
-  panel.innerHTML = stFscheck(st.data);
+  xfSetHTML(panel, stFscheck(st.data));
 }
 
 /* ---------------- 交互 ---------------- */
@@ -802,7 +841,7 @@ document.addEventListener('click', async (e) => {
   }
   if (act === 'st-tool') {
     st.tool = el.dataset.tool;
-    document.getElementById('stToolPanel').innerHTML = st.tool === 'badscan' ? stBadscan(st.data) : st.tool === 'speedtest' ? stSpeedtest(st.data) : stFscheck(st.data);
+    xfSetHTML(document.getElementById('stToolPanel'), st.tool === 'badscan' ? stBadscan(st.data) : st.tool === 'speedtest' ? stSpeedtest(st.data) : stFscheck(st.data));
     document.querySelectorAll('.dk-seg button').forEach((b) => b.classList.toggle('on', b.dataset.tool === st.tool));
     if (st.tool === 'fscheck') stTickTools();
     return;
@@ -843,7 +882,7 @@ document.addEventListener('click', async (e) => {
   }
   if (act === 'st-speed-kind') {
     st.speedKind = el.dataset.kind;
-    document.getElementById('stToolPanel').innerHTML = stSpeedtest(st.data);
+    xfSetHTML(document.getElementById('stToolPanel'), stSpeedtest(st.data));
     return;
   }
   if (act === 'st-scrub-start' || act === 'st-scrub-cancel') {

@@ -152,7 +152,10 @@ document.addEventListener('change', (e) => {
 
 function ncFail(e) {
   const w = $('#ncWrap');
-  if (w) w.innerHTML = `<div class="card"><div class="empty">读取失败：${esc(e && e.message ? e.message : String(e))}（自动重试中）</div></div>`;
+  if (!w) return;
+  // 空态卡片把整块换掉了，形状缓存要一起作废，恢复后的第一帧才会重新搭外壳
+  w.__ncShape = null;
+  w.innerHTML = `<div class="card"><div class="empty">读取失败：${esc(e && e.message ? e.message : String(e))}（自动重试中）</div></div>`;
 }
 
 function ncClick(e, view) {
@@ -225,7 +228,92 @@ function ncToast(msg) {
   setTimeout(() => box.remove(), 2200);
 }
 
-/* ---------------- 绘制 ---------------- */
+/* ---------------- 增量更新小工具（netconn / storage / screen 共用） ----------------
+ * 轮询刷新不再用 innerHTML 整块重建：按稳定 key 复用节点，值没变就一个字都不改。
+ * 好处是用户正在选中的文字、键盘焦点、滚动位置、:hover 全都保得住，
+ * 也不会每 2 秒让浏览器重排一大片 DOM。
+ * 缓存直接挂在节点上（el.__h / el.__k）：节点随页面一起被回收，不需要额外的清理点。
+ * index.html 里本文件在 storage.js / screen.js 之前加载，所以工具放这里共用。
+ */
+
+function xfSetHTML(node, html) {
+  if (!node) return false;
+  if (node.__h === html) return false;      // 一模一样就连 innerHTML 都不摸
+  node.__h = html;
+  node.innerHTML = html;
+  return true;
+}
+
+function xfSetText(node, text) {
+  if (!node) return false;
+  const s = String(text == null ? '' : text);
+  if (node.__t === s) return false;
+  node.__t = s;
+  if (node.textContent !== s) node.textContent = s;
+  return true;
+}
+
+function xfSetClass(node, cls) {
+  if (!node || node.className === cls) return false;
+  node.className = cls;
+  return true;
+}
+
+function xfSetAttr(node, name, val) {
+  if (!node) return false;
+  const s = val == null ? null : String(val);
+  if (!node.__a) node.__a = {};
+  if (node.__a[name] === s) return false;
+  node.__a[name] = s;
+  if (s == null) node.removeAttribute(name);
+  else node.setAttribute(name, s);
+  return true;
+}
+
+/* 定长行：按列位置比单元格 HTML，只有真的变了的格子才重写（其余格子一个字不动） */
+function xfCells(row, cells, tag) {
+  const t = tag || 'span';
+  for (let i = 0; i < cells.length; i++) {
+    let c = row.children[i];
+    if (!c) { c = document.createElement(t); row.appendChild(c); }
+    xfSetHTML(c, cells[i]);
+  }
+  while (row.children.length > cells.length) row.lastChild.remove();
+}
+
+/* 按 key 复用子节点：spec = [{ key, make(), paint(el) }]，数组顺序就是 DOM 顺序。
+ * 已有的节点原地复用（只移动、不重建），缺的插、多的删。
+ * 返回被移动/删除的节点数：外层据此决定要不要把滚动位置钉回去。 */
+function xfSync(host, spec) {
+  const prev = host.__k || (host.__k = new Map());
+  const next = new Map();
+  let cur = host.firstChild;
+  let moved = 0;
+  for (let i = 0; i < spec.length; i++) {
+    const it = spec[i];
+    let node = prev.get(it.key);
+    if (!node) node = it.make();
+    it.paint(node);
+    next.set(it.key, node);
+    if (node === cur) cur = cur.nextSibling;
+    else { host.insertBefore(node, cur); moved++; }
+  }
+  prev.forEach((node, k) => { if (!next.has(k)) { node.remove(); moved++; } });
+  host.__k = next;
+  return moved;
+}
+
+/* 行序真的变了（值在动就会重排）时，浏览器会把滚动位置拉去追锚点；
+ * 这里把位置钉住，和老代码 window.scrollTo 的行为一致。没挪节点就一次都不碰。 */
+function xfSyncApply(host, spec) {
+  const y = window.scrollY;
+  if (xfSync(host, spec) && window.scrollY !== y) window.scrollTo(0, y);
+}
+
+/* ---------------- 绘制 ----------------
+ * 外壳（卡片 / 工具栏 / 表头 / 排序按钮 / 空态）只在「形状」变了才重建一次：
+ * 页签、展开的端口、排序、筛选、子页签、有没有列表。
+ * 其余每一次轮询都走增量同步，不受影响的节点一个都不碰。 */
 
 function ncDraw() {
   const wrap = $('#ncWrap');
@@ -233,51 +321,62 @@ function ncDraw() {
   const rep = S.netRep;
   if (!rep) return;
   const n = ncState();
-  const y = window.scrollY;
   const th = S.netTh || { counts: {} };
   const bans = S.netBans || { bans: [], white: [] };
   const susp = (rep.points || []).filter((p) => p.suspicious);
-  const tabs = [
-    ['active', (rep.port_groups || []).length],
-    ['all', rep.total_conns || 0],
-    ['susp', susp.length],
-    ['threat', th.counts && th.counts.pending || 0],
-  ];
-  const cnt = {};
-  tabs.forEach(([k, v]) => { cnt[k] = v; });
+  const groups = ncActiveGroups(rep, n);
+  const cnt = {
+    active: (rep.port_groups || []).length,
+    all: rep.total_conns || 0,
+    susp: susp.length,
+    threat: (th.counts && th.counts.pending) || 0,
+  };
+  /* 形状 = 只影响「结构」的状态；这些变了才值得重建外壳，其余一律增量 */
+  const shape = [n.tab, n.exp, n.sortKey, n.sortDir, n.only ? 1 : 0, n.sub,
+    n.ck.k, n.ck.d, n.tab === 'active' && groups.length ? 1 : 0].join('|');
 
-  let body = '';
-  if (n.tab === 'active') body = ncActive(rep, n);
-  else if (n.tab === 'all') body = ncAll(rep, n);
-  else if (n.tab === 'susp') body = ncSusp(rep, susp);
-  else body = ncThreat(th, n);
+  if (wrap.__ncShape !== shape) {
+    const y = window.scrollY;
+    wrap.__ncShape = shape;
+    wrap.innerHTML = ncShell(n, groups);
+    if (y) window.scrollTo(0, y);
+  }
 
-  const hist = S.netHist;
-  const extra = n.tab === 'active' ? `
-    <div class="nc-two">
-      ${ncTrendCard(hist, rep)}
-      ${ncFlowCard(rep)}
-    </div>
-    ${ncAttention(rep, susp, th, bans)}` : '';
+  xfSetHTML($('#ncTabs'), ncTabsHTML(n, cnt));
+  xfSetHTML($('#ncMeta'), ncMetaHTML(rep, bans));
 
-  wrap.innerHTML = `
-    <div class="card nc-main">
+  if (n.tab === 'active') ncSyncActive(rep, n, groups);
+  else if (n.tab === 'all') ncSyncAll(rep, n);
+  else if (n.tab === 'susp') ncSyncSusp(susp);
+  else ncSyncThreat(th, n);
+}
+
+/* 外壳：只搭一次骨架，之后所有内容都靠 xfSetHTML / xfSync 增量填 */
+function ncShell(n, groups) {
+  const body = n.tab === 'active' ? ncActiveShell(n, groups)
+    : n.tab === 'all' ? ncAllShell(n)
+      : n.tab === 'susp' ? ncSuspShell()
+        : ncThreatShell(n);
+  return `<div class="card nc-main">
       <div class="nc-toolbar">
-        <div class="nc-tabs">
-          ${NC_TABS.map(([k, t, ic]) => `<div class="nc-tab ${n.tab === k ? 'on' : ''}" data-act="nc-tab" data-tab="${k}">
-            ${ncIco(ic, 14)}<span>${t}</span><em class="nc-badge ${k === 'threat' && cnt[k] > 0 ? 'hot' : k === 'susp' && cnt[k] > 0 ? 'hot' : ''}">${cnt[k] || 0}</em>
-          </div>`).join('')}
-        </div>
-        <div class="nc-meta">
-          ${ncLocalBase(rep)}
-          ${rep.public_ip ? `<span class="nc-mi">出口 <b>${esc(rep.public_ip)}</b></span>` : ''}
-          <span class="nc-mi"><button class="nc-link" data-act="nc-bans-open">封禁 ${(bans.bans || []).length}</button></span>
-        </div>
+        <div class="nc-tabs" id="ncTabs"></div>
+        <div class="nc-meta" id="ncMeta"></div>
       </div>
-      ${body}
+      <div id="ncBody">${body}</div>
     </div>
-    ${extra}`;
-  window.scrollTo(0, y);
+    <div id="ncExtra"></div>`;
+}
+
+function ncTabsHTML(n, cnt) {
+  return NC_TABS.map(([k, t, ic]) => `<div class="nc-tab ${n.tab === k ? 'on' : ''}" data-act="nc-tab" data-tab="${k}">
+            ${ncIco(ic, 14)}<span>${t}</span><em class="nc-badge ${k === 'threat' && cnt[k] > 0 ? 'hot' : k === 'susp' && cnt[k] > 0 ? 'hot' : ''}">${cnt[k] || 0}</em>
+          </div>`).join('');
+}
+
+function ncMetaHTML(rep, bans) {
+  return `${ncLocalBase(rep)}
+          ${rep.public_ip ? `<span class="nc-mi">出口 <b>${esc(rep.public_ip)}</b></span>` : ''}
+          <span class="nc-mi"><button class="nc-link" data-act="nc-bans-open">封禁 ${(bans.bans || []).length}</button></span>`;
 }
 
 function ncLocalBase(rep) {
@@ -289,56 +388,20 @@ function ncLocalBase(rep) {
 
 /* ---- 活跃服务 ---- */
 
-function ncActive(rep, n) {
-  const v = ncVerdict(rep);
+function ncActiveGroups(rep, n) {
   const all = (rep.port_groups || []).filter((g) => (g.active || 0) > 0);
   let groups = all.slice();
   if (n.only) groups = groups.filter((g) => g.reach === 'public' || g.reach === 'lan' || g.risk);
   const val = (g) => (n.sortKey === 'port' ? ((g.ports && g.ports[0]) || g.port) : (g[n.sortKey] || 0));
   groups.sort((a, b) => (val(a) - val(b)) * n.sortDir);
+  return groups;
+}
 
+/* 表头是静态的：只在形状变化时搭一次，排序箭头随 shape 一起重搭 */
+function ncActiveShell(n, groups) {
   const arrow = (k) => (n.sortKey === k ? `<i class="nc-ar">${n.sortDir === -1 ? '↓' : '↑'}</i>` : '');
-  const rows = groups.map((g) => {
-    const r = ncReach(g);
-    const open = n.exp === g.port;
-    const conns = (rep.conns || []).filter((c) => c.lport === g.port && c.direction !== 'OUT');
-    return `
-      <div class="nc-row ${open ? 'is-open' : ''} ${g.suspicious > 0 ? 'is-susp' : ''}" data-act="nc-port" data-port="${g.port}">
-        <span class="nc-port">${(g.ports && g.ports[0]) || g.port}${(g.ports || []).length > 1 ? `<em class="nc-more">+${g.ports.length - 1}</em>` : ''}</span>
-        <span class="nc-svc">
-          <span class="nc-svc-main">
-            ${ncSvcIco(g.kind, g.process)}
-            <span class="nc-svc-name">${esc(ncName(g))}</span>
-          </span>
-          <span class="nc-svc-sub">
-            <em class="nc-exp ${r.cls}" title="${esc(r.tip)}">${r.txt}</em>
-            ${g.risk === 'danger' ? `<em class="nc-exp is-bad" title="${esc(g.risk_note || '')}">高危端口</em>` : g.risk === 'warning' ? `<em class="nc-exp is-warn" title="${esc(g.risk_note || '')}">风险端口</em>` : ''}
-            ${g.kind && !['其他', '已结束', '容器'].includes(g.kind) ? `<em class="nc-kind">${esc(g.kind)}</em>` : ''}
-          </span>
-        </span>
-        <span class="nc-ips">${g.ips} 个 IP</span>
-        <span class="nc-ctry">${(g.countries || []).slice(0, 3).map((c) => `<em>${esc(c)}</em>`).join('') || '—'}</span>
-        <span class="nc-r nc-strong">${g.active}</span>
-        <span class="nc-r nc-total">${g.total}</span>
-        <span class="nc-r nc-when">${esc(g.last_active || '—')}</span>
-        <span class="nc-r">${g.suspicious > 0 ? `<em class="nc-badge2 is-warn">${g.suspicious} 可疑</em>` : g.pub_inbound > 0 ? `<em class="nc-badge2 is-in">公网来访</em>` : `<em class="nc-badge2 is-ok">正常</em>`}</span>
-      </div>
-      ${open ? ncDetail(conns) : ''}`;
-  }).join('');
-
-  const hidden = (rep.port_groups || []).length - all.length;
-  return `
-    <div class="nc-verdict is-${v.level}">
-      <span class="nc-vi">${ncIco(v.level === 'danger' ? 'alert' : v.level === 'warn' ? 'info' : 'shield', 17)}</span>
-      <div class="nc-vb">
-        <div class="nc-vt">${esc(v.title)}</div>
-        <div class="nc-vs">${esc(v.body)}</div>
-      </div>
-      ${v.go ? `<button class="nc-vgo" data-act="nc-goto" data-page="${v.go}">${v.cta} →</button>` : ''}
-      <label class="nc-switch"><input type="checkbox" data-act="nc-only" ${n.only ? 'checked' : ''}>只看对外的</label>
-    </div>
-    ${groups.length ? `
-      <div class="nc-list">
+  return `<div id="ncVerdict"></div>
+    ${groups.length ? `<div class="nc-list">
         <div class="nc-head">
           <span class="nc-sortalign" data-act="nc-sort" data-sort="port">端口${arrow('port')}</span>
           <span>服务</span>
@@ -349,15 +412,99 @@ function ncActive(rep, n) {
           <span class="nc-r">最近活动</span>
           <span class="nc-r">状态</span>
         </div>
-        ${rows}
+        <div id="ncRows"></div>
       </div>` : `<div class="empty" style="padding:26px 0">${n.only ? '没有对外监听的服务，把「只看对外的」关掉可以看全部' : '当前没有活跃的入站连接'}</div>`}
-    ${hidden > 0 ? `<div class="nc-hint">另有 ${hidden} 个端口只有已结束的连接，已折叠。要逐条查看请切到「全部连接」。</div>` : ''}`;
+    <div id="ncHint"></div>`;
 }
 
-function ncDetail(conns) {
+/* 行节点只建一次，之后按列复用：8 个格子逐个比对新旧 HTML */
+const NC_ROW_COLS = ['nc-port', 'nc-svc', 'nc-ips', 'nc-ctry', 'nc-r nc-strong', 'nc-r nc-total', 'nc-r nc-when', 'nc-r'];
+
+function ncRowNode(port) {
+  const row = document.createElement('div');
+  row.className = 'nc-row';
+  row.setAttribute('data-act', 'nc-port');
+  row.setAttribute('data-port', port);
+  NC_ROW_COLS.forEach((c) => {
+    const s = document.createElement('span');
+    s.className = c;
+    row.appendChild(s);
+  });
+  return row;
+}
+
+function ncRowCells(g) {
+  const r = ncReach(g);
+  const ports = g.ports || [];
+  return [
+    `${ports[0] || g.port}${ports.length > 1 ? `<em class="nc-more">+${ports.length - 1}</em>` : ''}`,
+    `<span class="nc-svc-main">
+            ${ncSvcIco(g.kind, g.process)}
+            <span class="nc-svc-name">${esc(ncName(g))}</span>
+          </span>
+          <span class="nc-svc-sub">
+            <em class="nc-exp ${r.cls}" title="${esc(r.tip)}">${r.txt}</em>
+            ${g.risk === 'danger' ? `<em class="nc-exp is-bad" title="${esc(g.risk_note || '')}">高危端口</em>` : g.risk === 'warning' ? `<em class="nc-exp is-warn" title="${esc(g.risk_note || '')}">风险端口</em>` : ''}
+            ${g.kind && !['其他', '已结束', '容器'].includes(g.kind) ? `<em class="nc-kind">${esc(g.kind)}</em>` : ''}
+          </span>`,
+    `${g.ips} 个 IP`,
+    `${(g.countries || []).slice(0, 3).map((c) => `<em>${esc(c)}</em>`).join('') || '—'}`,
+    `${g.active}`,
+    `${g.total}`,
+    `${esc(g.last_active || '—')}`,
+    `${g.suspicious > 0 ? `<em class="nc-badge2 is-warn">${g.suspicious} 可疑</em>` : g.pub_inbound > 0 ? `<em class="nc-badge2 is-in">公网来访</em>` : `<em class="nc-badge2 is-ok">正常</em>`}`,
+  ];
+}
+
+function ncSyncActive(rep, n, groups) {
+  const v = ncVerdict(rep);
+  xfSetHTML($('#ncVerdict'), `<div class="nc-verdict is-${v.level}">
+      <span class="nc-vi">${ncIco(v.level === 'danger' ? 'alert' : v.level === 'warn' ? 'info' : 'shield', 17)}</span>
+      <div class="nc-vb">
+        <div class="nc-vt">${esc(v.title)}</div>
+        <div class="nc-vs">${esc(v.body)}</div>
+      </div>
+      ${v.go ? `<button class="nc-vgo" data-act="nc-goto" data-page="${v.go}">${v.cta} →</button>` : ''}
+      <label class="nc-switch"><input type="checkbox" data-act="nc-only" ${n.only ? 'checked' : ''}>只看对外的</label>
+    </div>`);
+
+  const host = $('#ncRows');
+  if (host) {
+    const spec = [];
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
+      const open = n.exp === g.port;
+      spec.push({
+        key: 'p' + g.port,
+        make: () => ncRowNode(g.port),
+        paint: (el) => {
+          xfSetClass(el, 'nc-row' + (open ? ' is-open' : '') + (g.suspicious > 0 ? ' is-susp' : ''));
+          xfCells(el, ncRowCells(g));
+        },
+      });
+      if (open) {
+        const conns = (rep.conns || []).filter((c) => c.lport === g.port && c.direction !== 'OUT');
+        spec.push({
+          key: 'd' + g.port,
+          make: () => { const d = document.createElement('div'); d.className = 'nc-detail'; return d; },
+          paint: (el) => xfSetHTML(el, ncDetailHTML(conns)),
+        });
+      }
+    }
+    xfSyncApply(host, spec);
+  }
+
+  const live = (rep.port_groups || []).filter((g) => (g.active || 0) > 0);
+  const hidden = (rep.port_groups || []).length - live.length;
+  xfSetHTML($('#ncHint'), hidden > 0 ? `<div class="nc-hint">另有 ${hidden} 个端口只有已结束的连接，已折叠。要逐条查看请切到「全部连接」。</div>` : '');
+
+  ncSyncExtra(rep);
+}
+
+/* 展开的明细：块级比对，没变就不动；变了才重写这一块（里面的数字本来每轮都在走） */
+function ncDetailHTML(conns) {
   const list = conns.slice(0, 12);
-  return `<div class="nc-detail">
-    <div class="nc-dhead"><span>来源 IP</span><span>本机端口</span><span>归属地</span><span>状态</span><span>进程</span></div>
+  return `<div class="nc-dhead"><span>来源 IP</span><span>本机端口</span><span>归属地</span><span>状态</span><span>进程</span></div>
     ${list.map((c) => `<div class="nc-ditem">
       <span class="mono ${c.suspicious ? 'nc-warn' : ''}" title="${esc(c.remote)}">${esc(ncAddr(c.remote))}</span>
       <span>${c.lport}</span>
@@ -368,13 +515,12 @@ function ncDetail(conns) {
     <div class="nc-dfoot">
       ${conns.length > 12 ? `<span class="tiny muted">仅显示前 12 条，共 ${conns.length} 条</span>` : '<span></span>'}
       <button class="nc-dall" data-act="nc-all-port">查看全部 ${conns.length} 条 →</button>
-    </div>
-  </div>`;
+    </div>`;
 }
 
 /* ---- 全部连接 ---- */
 
-function ncAll(rep, n) {
+function ncConnList(rep, n) {
   const list = (rep.conns || []).slice();
   const k = n.ck.k;
   const d = n.ck.d;
@@ -390,41 +536,105 @@ function ncAll(rep, n) {
     if (typeof x === 'number' && typeof y === 'number') return (x - y) * d;
     return String(x).localeCompare(String(y)) * d;
   });
+  return list;
+}
+
+function ncAllShell(n) {
+  const k = n.ck.k;
+  const d = n.ck.d;
   const ar = (key) => (k === key ? `<i class="nc-ar">${d === 1 ? '↑' : '↓'}</i>` : '');
   const th = (key, label, cls) => `<th class="${cls || ''} nc-ths" data-act="nc-csort" data-sort="${key}">${label}${ar(key)}</th>`;
-  return `
-    <div class="nc-tablewrap">
+  return `<div class="nc-tablewrap">
       <table class="nc-table">
         <thead><tr>
           ${th('direction', '方向', 'w60')}${th('kind', '类别')}<th>协议</th>
           ${th('local', '本地地址')}${th('remote_ip', '远端地址')}${th('country', '归属地')}
           ${th('rate', '流量', 'w120')}${th('pcount', '连接数', 'w76')}${th('state', '状态')}${th('process', '进程')}
         </tr></thead>
-        <tbody>${list.map((c) => `<tr class="${c.suspicious ? 'row-susp' : ''}">
-          <td><em class="nc-dir d-${(c.direction || 'LOCAL').toLowerCase()}">${c.direction === 'IN' ? '入站' : c.direction === 'OUT' ? '出站' : '内网'}</em></td>
-          <td><em class="nc-kindtag">${esc(c.kind || '其他')}</em></td>
-          <td class="mono">${esc(c.proto)}</td>
-          <td class="mono ellip" title="${esc(c.local)}">${esc(ncAddr(c.local))}</td>
-          <td class="mono ellip strong" title="${esc(c.remote)}">${esc(ncAddr(c.remote))}${c.suspicious ? '<em class="nc-tag danger">疑似</em>' : ''}${c.self ? '<em class="nc-tag">本机</em>' : ''}${c.is_new ? '<em class="nc-tag">新</em>' : ''}</td>
-          <td class="ellip">${esc(ncGeoText(c))}</td>
-          <td class="nc-flow">${ncFlowText(c)}</td>
-          <td>${c.pcount || 1} 连</td>
-          <td class="${ncStCls(c.state)}">${esc(ncStText(c.state))}</td>
-          <td class="ellip">${esc(c.process || '—')}${c.pid ? `<span class="nc-pid"> #${c.pid}</span>` : ''}</td>
-        </tr>`).join('') || '<tr><td colspan="10" class="empty">暂无连接</td></tr>'}</tbody>
+        <tbody id="ncTbody"></tbody>
       </table>
     </div>
-    <div class="nc-foot-note">共 ${list.length} 条 · 每 2 秒自动刷新</div>`;
+    <div id="ncFoot"></div>`;
+}
+
+const NC_CONN_COLS = ['', '', 'mono', 'mono ellip', 'mono ellip strong', 'ellip', 'nc-flow', '', '', 'ellip'];
+
+function ncConnNode() {
+  const tr = document.createElement('tr');
+  for (let i = 0; i < NC_CONN_COLS.length; i++) {
+    const td = document.createElement('td');
+    if (NC_CONN_COLS[i]) td.className = NC_CONN_COLS[i];
+    tr.appendChild(td);
+  }
+  return tr;
+}
+
+function ncConnCells(c) {
+  return [
+    `<em class="nc-dir d-${(c.direction || 'LOCAL').toLowerCase()}">${c.direction === 'IN' ? '入站' : c.direction === 'OUT' ? '出站' : '内网'}</em>`,
+    `<em class="nc-kindtag">${esc(c.kind || '其他')}</em>`,
+    `${esc(c.proto)}`,
+    `${esc(ncAddr(c.local))}`,
+    `${esc(ncAddr(c.remote))}${c.suspicious ? '<em class="nc-tag danger">疑似</em>' : ''}${c.self ? '<em class="nc-tag">本机</em>' : ''}${c.is_new ? '<em class="nc-tag">新</em>' : ''}`,
+    `${esc(ncGeoText(c))}`,
+    `${ncFlowText(c)}`,
+    `${c.pcount || 1} 连`,
+    `${esc(ncStText(c.state))}`,
+    `${esc(c.process || '—')}${c.pid ? `<span class="nc-pid"> #${c.pid}</span>` : ''}`,
+  ];
+}
+
+function ncSyncAll(rep, n) {
+  const list = ncConnList(rep, n);
+  const tbody = $('#ncTbody');
+  if (!tbody) return;
+  const seen = new Map();
+  const spec = list.map((c) => {
+    /* 稳定 key：proto|local|remote|process|state，同一条连接多次出现时补序号 */
+    const base = [c.proto || '', c.local || '', c.remote || '', c.process || '', c.state || ''].join('|');
+    const dup = seen.get(base) || 0;
+    seen.set(base, dup + 1);
+    return {
+      key: base + '#' + dup,
+      make: ncConnNode,
+      paint: (el) => {
+        xfSetClass(el, c.suspicious ? 'row-susp' : '');
+        xfCells(el, ncConnCells(c), 'td');
+        xfSetClass(el.children[8], ncStCls(c.state));   // 状态列的 class 跟着状态变
+        xfSetAttr(el.children[3], 'title', c.local);    // 悬停看完整地址（截断列）
+        xfSetAttr(el.children[4], 'title', c.remote);
+      },
+    };
+  });
+  if (!spec.length) {
+    spec.push({
+      key: '__empty',
+      make: () => {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 10;
+        td.className = 'empty';
+        td.textContent = '暂无连接';
+        tr.appendChild(td);
+        return tr;
+      },
+      paint: () => {},
+    });
+  }
+  xfSyncApply(tbody, spec);
+  xfSetHTML($('#ncFoot'), `<div class="nc-foot-note">共 ${list.length} 条 · 每 2 秒自动刷新</div>`);
 }
 
 /* ---- 疑似异常 ---- */
 
-function ncSusp(rep, susp) {
-  return `
-    <div class="nc-rule"><b>疑似异常的判定依据：</b>① 单 IP 摸了 5 个以上不同端口（端口扫描特征）；② 单 IP 有 10 条以上连接；③ 单 IP 有 3 条以上半开连接（SYN 未完成）。满足任一即标记，并注明命中的是哪一条。内网地址不参与判定。</div>
-    ${susp.length ? `<div class="nc-susplist">${susp.map((p) => `
-      <div class="nc-susp">
-        <div class="nc-sl1">
+const NC_SUSP_RULE = `<div class="nc-rule"><b>疑似异常的判定依据：</b>① 单 IP 摸了 5 个以上不同端口（端口扫描特征）；② 单 IP 有 10 条以上连接；③ 单 IP 有 3 条以上半开连接（SYN 未完成）。满足任一即标记，并注明命中的是哪一条。内网地址不参与判定。</div>`;
+
+function ncSuspShell() {
+  return `${NC_SUSP_RULE}<div class="nc-susplist" id="ncSuspList"></div>`;
+}
+
+function ncSuspHTML(p) {
+  return `<div class="nc-sl1">
           <span class="nc-sip">${esc(p.ip)}${p.self ? '<em class="nc-tag">本机</em>' : ''}</span>
           <span class="nc-sgeo">${esc(p.country || '公网')}${p.region && p.region !== '—' ? ' · ' + esc(p.region) : ''}</span>
           ${p.is_new ? '<em class="nc-tag new">新</em>' : ''}
@@ -440,50 +650,121 @@ function ncSusp(rep, susp) {
           <span class="nc-sreason">${esc(p.susp_reason || '命中异常规则')}</span>
           ${(p.local_ports || []).length ? `<span>访问端口 ${(p.local_ports || []).join(' / ')}</span>` : ''}
           ${(p.procs || []).length ? `<span>涉及进程 ${(p.procs || []).join(' / ')}</span>` : ''}
-        </div>
-      </div>`).join('')}</div>` : '<div class="empty" style="padding:26px 0">当前没有疑似异常来源</div>'}`;
+        </div>`;
+}
+
+function ncSyncSusp(susp) {
+  const host = $('#ncSuspList');
+  if (!host) return;
+  const spec = susp.map((p) => ({
+    key: 's' + p.ip,
+    make: () => { const d = document.createElement('div'); d.className = 'nc-susp'; return d; },
+    paint: (el) => xfSetHTML(el, ncSuspHTML(p)),
+  }));
+  if (!spec.length) {
+    spec.push({
+      key: '__empty',
+      make: () => {
+        const d = document.createElement('div');
+        d.className = 'empty';
+        d.style.padding = '26px 0';
+        d.textContent = '当前没有疑似异常来源';
+        return d;
+      },
+      paint: () => {},
+    });
+  }
+  xfSyncApply(host, spec);
 }
 
 /* ---- 威胁 ---- */
 
-function ncThreat(th, n) {
-  const list = th.threats || [];
-  const c = th.counts || {};
-  return `
-    <div class="nc-subtabs">
-      <div class="nc-subtab ${n.sub === 'pending' ? 'on' : ''}" data-act="nc-sub" data-sub="pending">未处理（${c.pending || 0}）</div>
-      <div class="nc-subtab ${n.sub === 'banned' ? 'on' : ''}" data-act="nc-sub" data-sub="banned">已封禁（${c.banned || 0}）</div>
-    </div>
-    ${n.sub === 'pending' && list.length ? `<div class="nc-thacts">
-      <button class="btn btn-sm btn-danger" data-act="nc-ban-all">全部封禁（${list.length}）</button>
-      <button class="btn btn-sm" data-act="nc-clear" title="判定规则调整后，历史误报可以一键清掉">清空记录</button>
-      <span class="tiny muted">封禁写入 iptables 立即生效</span>
-    </div>` : ''}
-    ${list.length ? list.map((t) => `<div class="nc-trow">
-      <em class="nc-lv ${t.level === 'danger' ? 'lv-danger' : 'lv-warn'}">${t.level === 'danger' ? '危险' : '注意'}</em>
+function ncThreatShell() {
+  return `<div class="nc-subtabs" id="ncSubtabs"></div>
+    <div id="ncThActs"></div>
+    <div id="ncThList"></div>`;
+}
+
+function ncSubtabsHTML(n, c) {
+  return `<div class="nc-subtab ${n.sub === 'pending' ? 'on' : ''}" data-act="nc-sub" data-sub="pending">未处理（${c.pending || 0}）</div>
+      <div class="nc-subtab ${n.sub === 'banned' ? 'on' : ''}" data-act="nc-sub" data-sub="banned">已封禁（${c.banned || 0}）</div>`;
+}
+
+function ncThreatHTML(t, n) {
+  return `<em class="nc-lv ${t.level === 'danger' ? 'lv-danger' : 'lv-warn'}">${t.level === 'danger' ? '危险' : '注意'}</em>
       <span class="nc-tip">${esc(t.ip)}${t.self ? '<em class="nc-tag">本机</em>' : ''}</span>
       <span class="nc-tctry">${esc(t.country || '—')}</span>
       <span class="nc-treason">${esc(t.reason || '命中异常规则')}</span>
       <span class="nc-tcount">累计 ${t.hits} 次 · 最近 ${esc(t.last_seen || '')}</span>
       <span class="nc-tacts">
         ${n.sub === 'pending'
-          ? `<button class="btn btn-sm" data-act="nc-ban" data-temp="1" data-ip="${esc(t.ip)}" data-country="${esc(t.country || '')}" data-reason="${esc(t.reason || '')}">封 1 小时</button>
+      ? `<button class="btn btn-sm" data-act="nc-ban" data-temp="1" data-ip="${esc(t.ip)}" data-country="${esc(t.country || '')}" data-reason="${esc(t.reason || '')}">封 1 小时</button>
              <button class="btn btn-sm btn-danger" data-act="nc-ban" data-ip="${esc(t.ip)}" data-country="${esc(t.country || '')}" data-reason="${esc(t.reason || '')}">封禁</button>
              <button class="btn btn-sm btn-ghost" data-act="nc-ignore" data-ip="${esc(t.ip)}">忽略</button>`
-          : `<button class="btn btn-sm" data-act="nc-unban" data-ip="${esc(t.ip)}">解封</button>`}
-      </span>
-    </div>`).join('') : `<div class="empty" style="padding:26px 0">${n.sub === 'pending' ? '暂无未处理威胁，NAS 很安全 🎉' : '暂无已封禁记录'}</div>`}`;
+      : `<button class="btn btn-sm" data-act="nc-unban" data-ip="${esc(t.ip)}">解封</button>`}
+      </span>`;
 }
 
-/* ---- 趋势 / 流量 / 注意事项 ---- */
+function ncSyncThreat(th, n) {
+  const list = th.threats || [];
+  const c = th.counts || {};
+  xfSetHTML($('#ncSubtabs'), ncSubtabsHTML(n, c));
+  xfSetHTML($('#ncThActs'), n.sub === 'pending' && list.length ? `<div class="nc-thacts">
+      <button class="btn btn-sm btn-danger" data-act="nc-ban-all">全部封禁（${list.length}）</button>
+      <button class="btn btn-sm" data-act="nc-clear" title="判定规则调整后，历史误报可以一键清掉">清空记录</button>
+      <span class="tiny muted">封禁写入 iptables 立即生效</span>
+    </div>` : '');
 
-function ncTrendCard(hist, rep) {
+  const host = $('#ncThList');
+  if (!host) return;
+  const spec = list.map((t) => ({
+    key: 't' + t.ip,
+    make: () => { const d = document.createElement('div'); d.className = 'nc-trow'; return d; },
+    paint: (el) => xfSetHTML(el, ncThreatHTML(t, n)),
+  }));
+  if (!spec.length) {
+    spec.push({
+      key: '__empty',
+      make: () => {
+        const d = document.createElement('div');
+        d.className = 'empty';
+        d.style.padding = '26px 0';
+        d.textContent = n.sub === 'pending' ? '暂无未处理威胁，NAS 很安全 🎉' : '暂无已封禁记录';
+        return d;
+      },
+      paint: () => {},
+    });
+  }
+  xfSyncApply(host, spec);
+}
+
+/* ---- 趋势 / 流量 / 注意事项 ----
+ * 三块各自独立增量：卡片本身（.card.nc-trend / .card.nc-flow / .card.nc-note）在 ncSyncExtra
+ * 里只搭一次，之后只换卡片内部的 HTML，网格布局和脉冲/动画节点都不受影响。 */
+
+function ncSyncExtra(rep) {
+  const extra = $('#ncExtra');
+  if (!extra) return;
+  if (!extra.__ready) {
+    extra.__ready = true;
+    extra.innerHTML = `<div class="nc-two"><div class="card nc-trend" id="ncTrend"></div><div class="card nc-flow" id="ncFlow"></div></div>
+      <div class="card nc-note" id="ncNote"></div>`;
+  }
+  const susp = (rep.points || []).filter((p) => p.suspicious);
+  const th = S.netTh || { counts: {} };
+  const bans = S.netBans || { bans: [], white: [] };
+  xfSetHTML($('#ncTrend'), ncTrendInner(S.netHist));
+  xfSetHTML($('#ncFlow'), ncFlowInner(rep));
+  xfSetHTML($('#ncNote'), ncAttentionInner(rep, susp, th, bans));
+}
+
+function ncTrendInner(hist) {
   const pts = (hist && hist.points) || [];
   const last = (hist && hist.last) || {};
   const geom = ncTrendGeom(pts, (hist && hist.max) || 0);
   const hint = ncTrendHint(hist);
   const ax = ncTrendAxis(pts);
-  return `<div class="card nc-trend">
+  return `
     <div class="nc-sech">
       <span class="nc-sect">${ncIco('trend', 14)}24 小时连接趋势</span>
       <span class="nc-secs">每 5 分钟采一次 · 只统计外部连接</span>
@@ -518,8 +799,7 @@ function ncTrendCard(hist, rep) {
       <span class="nc-lg"><i class="l-active"></i>活跃连接</span>
       <span class="nc-lg"><i class="l-susp"></i>可疑来源</span>
       ${hint ? `<span class="nc-thint">${esc(hint)}</span>` : ''}
-    </div>
-  </div>`;
+    </div>`;
 }
 
 function ncTrendGeom(pts, max) {
@@ -565,13 +845,13 @@ function ncTrendHint(hist) {
   return `24 小时最高 ${max} 条，平均 ${t.avg || 0} 条，整体平稳。`;
 }
 
-function ncFlowCard(rep) {
+function ncFlowInner(rep) {
   const NOISE = /^(mainthread|thread[-_]?\d+|pool[-_]?\d+|kworker.*|jbd2.*|kthreadd|rcu_.*)$/i;
   const list = ((rep.outbound_rank || [])
     .filter((f) => !NOISE.test(String(f.name || '').trim()))
     .filter((f) => (f.rate_up || 0) + (f.rate_down || 0) > 0)).slice(0, 6);
   const max = Math.max(1, ...list.map((f) => (f.rate_up || 0) + (f.rate_down || 0)));
-  return `<div class="card nc-flow">
+  return `
     <div class="nc-sech">
       <span class="nc-sect">${ncIco('swap', 14)}谁在占流量</span>
       <span class="nc-secs">按进程聚合 · 每 10 秒从连接字节差分，只算非内网连接</span>
@@ -584,25 +864,23 @@ function ncFlowCard(rep) {
         <span class="nc-fb"><i style="width:${Math.max(4, (v / max) * 100).toFixed(1)}%"></i></span>
         <span class="nc-fv">${fmtRate(v)}</span>
       </div>`;
-    }).join('')}</div>` : '<div class="nc-tempty">当前没有正在传输的流量</div>'}
-  </div>`;
+    }).join('')}</div>` : '<div class="nc-tempty">当前没有正在传输的流量</div>'}`;
 }
 
-function ncAttention(rep, susp, th, bans) {
+function ncAttentionInner(rep, susp, th, bans) {
   const pending = (th.counts && th.counts.pending) || 0;
   const total = susp.length + pending;
   const first = susp[0];
   const hasBan = (bans.bans || []).length || (bans.white || []).length;
   if (!total && !hasBan) {
-    return `<div class="card nc-note">
+    return `
       <div class="nc-sech">
         <span class="nc-sect">${ncIco('alert', 14)}需要注意</span>
         <span class="nc-secs">单 IP 摸 5 个以上端口、或 10 条以上连接时会在这里出现</span>
       </div>
-      <div class="nc-tempty">当前没有需要处理的连接，也没有封禁记录。</div>
-    </div>`;
+      <div class="nc-tempty">当前没有需要处理的连接，也没有封禁记录。</div>`;
   }
-  return `<div class="card nc-note">
+  return `
     <div class="nc-sech">
       <span class="nc-sect">${ncIco('alert', 14)}需要注意</span>
       <span class="nc-secs ${total ? 'is-warn' : ''}">${total ? `有 ${total} 项需要处理` : '网络状态正常'}</span>
@@ -622,8 +900,7 @@ function ncAttention(rep, susp, th, bans) {
       </span>
     </div>` : ''}
     ${total > 1 ? `<div class="nc-tempty">另有 ${total - 1} 个待处理，见上方「疑似异常」「威胁」页签。</div>` : !first && !total ? `<div class="nc-tempty">当前没有需要注意的连接，规则见「疑似异常」页签。</div>` : ''}
-    ${ncBanList(bans)}
-  </div>`;
+    ${ncBanList(bans)}`;
 }
 
 function ncBanList(bans) {
