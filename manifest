@@ -1,5 +1,5 @@
 appname               = com.yi.xiaofeiniu
-version               = 1.12.12
+version               = 1.12.13
 display_name          = 小肥牛面板
 desc                  = 小肥牛面板（XiaoFeiNiu Panel）是飞牛 fnOS 上的一站式系统管家：首页总览、一键体检、威胁防护、网络连接与网络工具、服务进程、通知中心、硬盘存储、硬件信息、Docker、快捷桌面、应用商店、系统清理、空间分析、访问总览与内网穿透，全部数据取自本机，不外传。
 platform              = all
@@ -14,4 +14,4 @@ service_port          = 38090
 checkport             = true
 ctl_stop              = true
 os_min_version        = 1.1.3100
-changelog             = 权限复核：把「点了必然失败」的按钮全收起来，也把「本来能做却被拦住」的功能放回去。清理页的「清理选中 / 清理这一项」、存储页的「硬盘自检 / 删除快照 / 开始校验」、网络工具的 ping、抓包与写 hosts、服务页的启停 / 自启 / 结束进程、连接页的封禁与加白——非 root 时这些位置不再显示按钮，只留一句去哪儿做。反向也修了一批误拦：磁盘测速（只读块设备，disk 组够）、带宽测速（普通 TCP）、路由追踪（traceroute 实测可跑）、压力测试（Go 协程）、自动维护设置、流量统计开关、回收站移入/还原/清空、威胁扫描与隔离（只要「授权目录」，不需要 root）都恢复了，后者报错也会正确指向「应用设置 → 授权目录」。
+changelog             = 依赖安全升级：golang.org/x/crypto 从 v0.39.0 升到 v0.61.0，上架公告里 Dependabot 报的 15 条告警（7 条严重）其中大半落在这一项上（SSH 终端的加密与密钥交换都走它）。同时 go mod tidy 清掉了三个从没被 import 的残留依赖（x/net、x/term、x/text、creack/pty），现在整个项目只剩 x/crypto 一个直接依赖，攻击面更小。功能与界面无变化；升级后已逐项复验：登录鉴权、SSH 终端连接与命令执行、端口转发、密钥登录、Docker 与硬件页数据。

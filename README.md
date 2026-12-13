@@ -87,7 +87,8 @@ xiaofeiniu/
 
 ## 构建
 
-需要 Go 1.23+ 与飞牛官方打包工具 [fnpack](https://developer.fnnas.com/)（本机路径 `D:\Program Files\fnpack\fnpack`）。
+需要 Go 1.26+ 与飞牛官方打包工具 [fnpack](https://developer.fnnas.com/)（本机路径 `D:\Program Files\fnpack\fnpack`）。
+（1.12.13 起 `golang.org/x/crypto` 升到 v0.61.0，其自身要求 Go ≥ 1.26；项目直接依赖只有这一项。）
 
 ```bash
 bash scripts/build.sh                # 默认双架构：arm64 + amd64，打成一个包
