@@ -44,6 +44,16 @@ function stState() {
   return S.st;
 }
 
+/* 磁盘测速、硬盘自检、RAID 校验、删快照都要 root（后端 permCheck 直接 403）。
+   读容量、看 SMART、看快照清单是只读的，非 root 也能跑，所以只收写入口，不收页面。 */
+function sdNoRoot() {
+  return typeof PERM !== 'undefined' && !PERM.root;
+}
+function sdRootNote(text) {
+  const b = typeof fnBtn === 'function' ? fnBtn('storage') : '';
+  return `<div class="dk-noRoot">${esc(text)} ${b}</div>`;
+}
+
 function stHours(h) {
   h = Number(h) || 0;
   if (h <= 0) return '—';
@@ -308,9 +318,10 @@ function stDiskExpand(r) {
     </div>` : ''}
 
     <div class="dk-expand-acts">
-      <button class="sf-btn" data-act="st-selftest" data-dev="${esc(r.name)}" data-mode="short">自检 · 短测（2 分钟）</button>
+      ${sdNoRoot() ? sdRootNote('硬盘自检需要系统权限（要发 SMART 命令给裸设备），面板这边做不了；飞牛「存储 → 硬盘管理」里可以直接跑。')
+    : `<button class="sf-btn" data-act="st-selftest" data-dev="${esc(r.name)}" data-mode="short">自检 · 短测（2 分钟）</button>
       <button class="sf-btn" data-act="st-selftest" data-dev="${esc(r.name)}" data-mode="long">自检 · 长测（数小时）</button>
-      <span class="dk-fine">自检是硬盘自己跑的健康检查，不影响里面存的数据</span>
+      <span class="dk-fine">自检是硬盘自己跑的健康检查，不影响里面存的数据</span>`}
     </div>
   </div>`;
 }
@@ -451,7 +462,7 @@ function stSnapshots(d) {
               <div class="dk-snap-subs">
                 ${day.items.map((it) => `<span class="dk-snap-sub" title="${esc((it.sub || '') + ' · ' + it.path)}">
                   <i></i>${esc(stSnapShort(it))}
-                  <button class="dk-snap-x" title="删除这个快照" data-act="st-snap-del" data-mount="${esc(g.mount)}" data-path="${esc(it.path)}">×</button>
+                  ${sdNoRoot() ? '' : `<button class="dk-snap-x" title="删除这个快照" data-act="st-snap-del" data-mount="${esc(g.mount)}" data-path="${esc(it.path)}">×</button>`}
                 </span>`).join('')}
               </div>
             </div>`).join('')}
@@ -679,7 +690,8 @@ function stFscheck(d) {
         ${list.map((s) => `<option value="${esc(s.mount)}" ${mount === s.mount ? 'selected' : ''}>${esc(s.name)} · ${esc(s.mount)}（${esc(s.fstype)}）</option>`).join('')}
       </select>
       ${running ? `<button class="sf-btn" data-act="st-scrub-cancel">停止校验</button>`
-        : `<button class="sf-btn primary" data-act="st-scrub-start">${ico('shield', 14)}开始校验</button>`}
+        : (sdNoRoot() ? sdRootNote('发起校验要写存储卷状态，需要系统权限。')
+          : `<button class="sf-btn primary" data-act="st-scrub-start">${ico('shield', 14)}开始校验</button>`)}
     </div>
     ${sr.err ? `<div class="hint hint-warn">${esc(sr.err)}</div>` : ''}
     <div class="dk-kv">

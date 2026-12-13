@@ -13,6 +13,12 @@ function svcState() {
   return S.svc;
 }
 
+/* 启停、改自启、结束进程都要 systemctl / kill 别人，应用用户做不了。
+   列表、CPU 占用、端口照常看，只是不给会失败的按钮。 */
+function svcNoRoot() {
+  return typeof PERM !== 'undefined' && !PERM.root;
+}
+
 /* 进程头像：认识的给图标，不认识的给首字母色块（参考应用用的是应用图标，这里不依赖图标包） */
 function svcAvatar(p, big) {
   const c = (p.comm || '').toLowerCase();
@@ -299,13 +305,15 @@ function svcAutoHtml() {
             <span class="auto-desc" title="${esc(a.what || '')}">${esc(a.what || '')}</span>
           </div>
         </div>
-        ${a.type === 'systemd' ? `<div class="auto-acts">
+        ${a.type === 'systemd' && !svcNoRoot() ? `<div class="auto-acts">
           <button class="svc-ico" title="启动" data-act="svc-unit" data-op="start" data-name="${esc(a.name)}">${ico('play', 12)}</button>
           <button class="svc-ico" title="重启" data-act="svc-unit" data-op="restart" data-name="${esc(a.name)}">${ico('restart', 12)}</button>
           <button class="svc-ico stop" title="停止" data-act="svc-unit" data-op="stop" data-name="${esc(a.name)}">${ico('stop', 12)}</button>
         </div>` : ''}
-        <div class="switch ${a.enabled ? 'on' : ''} ${a.important ? 'locked' : ''}" title="${a.important ? '关键服务，不允许在此关闭' : a.enabled ? '已开机自启，点击关闭' : '未设置自启，点击开启'}"
-             data-act="svc-toggle" data-name="${esc(a.name)}" data-type="${a.type}" data-on="${a.enabled ? 1 : 0}"></div>
+        ${svcNoRoot()
+    ? `<span class="chip ${a.enabled ? 'plain' : 'plain'}" title="开机自启要写 systemd，面板没有权限改">${a.enabled ? '开机自启' : '不随系统启动'}</span>`
+    : `<div class="switch ${a.enabled ? 'on' : ''} ${a.important ? 'locked' : ''}" title="${a.important ? '关键服务，不允许在此关闭' : a.enabled ? '已开机自启，点击关闭' : '未设置自启，点击开启'}"
+             data-act="svc-toggle" data-name="${esc(a.name)}" data-type="${a.type}" data-on="${a.enabled ? 1 : 0}"></div>`}
       </div>`).join('')}`;
 }
 
@@ -336,7 +344,8 @@ function svcModalPaint() {
         <pre class="pr-cmd-full">${esc(p.args || '—')}</pre>
       </div>
       <div class="modal-f">
-        <button class="btn btn-sm btn-danger" data-act="svc-kill" data-pid="${p.pid}" data-comm="${esc(p.comm)}">结束进程</button>
+        ${svcNoRoot() ? '<span class="tiny muted">结束进程要发信号给系统进程，需要系统权限</span>'
+    : `<button class="btn btn-sm btn-danger" data-act="svc-kill" data-pid="${p.pid}" data-comm="${esc(p.comm)}">结束进程</button>`}
         <div style="flex:1"></div>
         <button class="btn btn-sm" data-act="svc-close">关闭</button>
       </div>

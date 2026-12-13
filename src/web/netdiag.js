@@ -15,6 +15,17 @@ function ndSvg(inner, size = 14, stroke = 1.7) {
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 }
 
+/* 测速 / 抓包 / 路由追踪 / ping / 改 hosts 这些都要 root：
+   ping 是 SOCK_RAW（实测 Operation not permitted），测速与抓包要特权 socket，
+   /etc/hosts 是系统文件。只读的连通性探测、局域网扫描、流量曲线照样能看，
+   所以按「块」收写入口，不整页拦。 */
+function ndNoRoot() {
+  return typeof PERM !== 'undefined' && !PERM.root;
+}
+function ndRootNote(text) {
+  return `<div class="nd-noRoot">${esc(text)}</div>`;
+}
+
 function ndState() {
   if (!S.nd) S.nd = {};
   const n = S.nd;
@@ -80,7 +91,7 @@ function ndReach(view) {
   const opt = d.hosts_on
     ? `<div class="rc-orow"><span class="rc-od">/etc/hosts 已写入<em>标记块，可随时还原</em></span><span class="rc-or"></span><span><em class="nd-tag ok">已启用</em></span></div>
        <div class="rc-ofoot"><span class="rc-ofoot-n">${esc(d.fix_note || '')}</span><span class="sp"></span>
-       <button class="nd-btn sm" data-act="nd-fix" data-mode="revert">恢复系统默认</button></div>`
+       ${ndNoRoot() ? ndRootNote('写 /etc/hosts 需要系统权限，面板做不了。') : '<button class="nd-btn sm" data-act="nd-fix" data-mode="revert">恢复系统默认</button>'}</div>`
     : (() => {
       const miss = (d.sites || []).filter((x) => !x.ok && x.why === '域名解析失败').map((x) => x.host);
       const rows = props.length
@@ -93,7 +104,7 @@ function ndReach(view) {
       return `<div class="rc-oteaser">${rows || '<div class="rc-oteaser-r"><span class="rc-dot ok"></span><b>当前没有需要优化的站点</b></div>'}</div>
         <div class="rc-onote">只改 /etc/hosts 里属于本面板的标记块，不碰系统原有条目；写完立刻重新探测，不通可一键还原。</div>
         <div class="rc-ofoot"><span class="rc-ofoot-n">${esc(d.fix_note || '')}</span><span class="sp"></span>
-        <button class="nd-btn primary sm" data-act="nd-fix" data-mode="apply">启用解析优化</button></div>`;
+        ${ndNoRoot() ? ndRootNote('写 /etc/hosts 需要系统权限，面板做不了。') : '<button class="nd-btn primary sm" data-act="nd-fix" data-mode="apply">启用解析优化</button>'}</div>`;
     })();
 
   return `<div class="rc">
@@ -491,7 +502,7 @@ function ndCapView() {
       <span class="ndcap-meta">${fmtBytes(c.size)} · ${c.pkts || 0} 个包 · ${c.secs || 0} 秒</span>
       <span class="ndcap-meta">${esc(c.at)}</span>
       <a class="nd-btn sm" href="${API_BASE}/api/nd/capture/dl?name=${encodeURIComponent(c.name)}" download>下载</a>
-      <button class="nd-btn sm" data-act="nd-cap-del" data-name="${esc(c.name)}">删除</button>
+      ${ndNoRoot() ? '' : `<button class="nd-btn sm" data-act="nd-cap-del" data-name="${esc(c.name)}">删除</button>`}
     </div>`).join('') || `<div class="nd-empty">${d.list ? '还没抓过包。上面选好网卡点「开始抓包」，最多 30 秒。' : '正在读取…'}</div>`;
   return `<div>
     <div class="nd-h" style="padding-bottom:4px"><b>抓包</b><span>抓取网卡流量并保存为 pcap</span>
@@ -509,9 +520,10 @@ function ndCapView() {
       </div>
       <div class="nd-note" style="background:#f4f6f9;border-radius:6px;padding:8px 10px">最长 30 秒。文件保存在数据目录 capture/ 下，可能比较大，用完记得清理。</div>
       <div style="display:flex;gap:10px;align-items:center">
-        <button class="nd-btn primary" data-act="nd-cap-start" ${st.running ? 'disabled' : ''}>${st.running ? '正在抓包…' : '开始抓包'}</button>
+        ${ndNoRoot() ? ndRootNote('抓包要开抓包 socket 并落到文件，需要系统权限；已抓的历史文件仍可下载。')
+    : `<button class="nd-btn primary" data-act="nd-cap-start" ${st.running ? 'disabled' : ''}>${st.running ? '正在抓包…' : '开始抓包'}</button>
         ${st.running ? `<button class="nd-btn" data-act="nd-cap-stop">停止</button>
-          <span class="nd-note">已抓 ${st.pkts || 0} 个包 · 剩 ${st.left || 0} 秒</span>` : ''}
+          <span class="nd-note">已抓 ${st.pkts || 0} 个包 · 剩 ${st.left || 0} 秒</span>` : ''}`}
       </div>
       ${st.err ? `<div class="nd-err">${esc(st.err)}</div>` : ''}
     </div>
@@ -537,7 +549,8 @@ function ndMoreView() {
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">${fields}</div>
     <div class="nd-note" style="margin-top:8px">${note}</div>
-    <button class="nd-btn primary" style="margin-top:10px" data-act="nd-tool-run" data-tool="${id}">${btn}</button>
+    ${ndNoRoot() ? ndRootNote('ping / 路由追踪要发原始包（SOCK_RAW），应用用户没有这个权限。')
+    : `<button class="nd-btn primary" style="margin-top:10px" data-act="nd-tool-run" data-tool="${id}">${btn}</button>`}
     ${res || ''}
   </div>`;
   const v = (k, dflt) => esc(t[k] == null ? dflt : t[k]);

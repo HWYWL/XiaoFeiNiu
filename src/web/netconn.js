@@ -15,6 +15,12 @@ const NC_REACH = {
   none: { txt: '未在监听', cls: 'is-local' },
 };
 
+/* 封禁 / 加白 / 忽略 / 断开连接都走 /api/net/dispose：写防火墙规则、动别人的进程，
+   应用用户做不了。列表照常看，只是不给按钮。 */
+function ncNoRoot() {
+  return typeof PERM !== 'undefined' && !PERM.root;
+}
+
 function ncState() {
   if (!S.net) S.net = {};
   const n = S.net;
@@ -640,10 +646,11 @@ function ncSuspHTML(p) {
           ${p.is_new ? '<em class="nc-tag new">新</em>' : ''}
           <span class="nc-scnt">${p.count} 条连接</span>
           <span class="nc-sacts">
-            <button class="btn btn-sm" data-act="nc-ban" data-temp="1" data-ip="${esc(p.ip)}" data-country="${esc(p.country || '')}" data-reason="${esc(p.susp_reason || '可疑连接')}">封 1 小时</button>
+            ${ncNoRoot() ? '<span class="nc-noroot">封禁 / 加白 / 忽略要写防火墙，需要系统权限</span>'
+    : `<button class="btn btn-sm" data-act="nc-ban" data-temp="1" data-ip="${esc(p.ip)}" data-country="${esc(p.country || '')}" data-reason="${esc(p.susp_reason || '可疑连接')}">封 1 小时</button>
             <button class="btn btn-sm btn-danger" data-act="nc-ban" data-ip="${esc(p.ip)}" data-country="${esc(p.country || '')}" data-reason="${esc(p.susp_reason || '可疑连接')}">永久封禁</button>
             <button class="btn btn-sm btn-ghost" data-act="nc-white" data-ip="${esc(p.ip)}" data-reason="${esc(p.susp_reason || '可疑连接')}">加白</button>
-            <button class="btn btn-sm btn-ghost" data-act="nc-ignore" data-ip="${esc(p.ip)}">忽略</button>
+            <button class="btn btn-sm btn-ghost" data-act="nc-ignore" data-ip="${esc(p.ip)}">忽略</button>`}
           </span>
         </div>
         <div class="nc-sl2">
@@ -710,9 +717,10 @@ function ncSyncThreat(th, n) {
   const c = th.counts || {};
   xfSetHTML($('#ncSubtabs'), ncSubtabsHTML(n, c));
   xfSetHTML($('#ncThActs'), n.sub === 'pending' && list.length ? `<div class="nc-thacts">
-      <button class="btn btn-sm btn-danger" data-act="nc-ban-all">全部封禁（${list.length}）</button>
+      ${ncNoRoot() ? '<span class="nc-noroot">封禁要写 iptables，需要系统权限；清空记录不受影响</span>'
+    : `<button class="btn btn-sm btn-danger" data-act="nc-ban-all">全部封禁（${list.length}）</button>
+      <span class="tiny muted">封禁写入 iptables 立即生效</span>`}
       <button class="btn btn-sm" data-act="nc-clear" title="判定规则调整后，历史误报可以一键清掉">清空记录</button>
-      <span class="tiny muted">封禁写入 iptables 立即生效</span>
     </div>` : '');
 
   const host = $('#ncThList');

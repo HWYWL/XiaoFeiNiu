@@ -37,6 +37,12 @@ const CL = {
 
 function clItemKey(it) { return it.category + it.path; }
 
+/* 清理系统目录要写 /var /tmp /volN，应用用户下必然失败（后端 permCheck 直接 403）。
+   扫描是只读的，照样能用；但「清理」类按钮一律不摆，免得点一次错一次。 */
+function clNoRoot() {
+  return typeof PERM !== 'undefined' && !PERM.root;
+}
+
 function clRecalc() {
   let cnt = 0;
   let size = 0;
@@ -221,8 +227,11 @@ function clPaint() {
       <div class="cl-hero-r">
         <div class="sf-11" style="margin-bottom:8px">只删你勾选的项，每条都落到具体路径</div>
         ${CL.state === 'done' ? `<button class="btn btn-sm" data-act="cl-scan">${ico('refresh', 13)}重新扫描</button>
-        ${CL.items.length ? `<button class="btn btn-sm btn-primary" data-act="cl-run" ${CL.running || !CL.checkedCount ? 'disabled' : ''}>
-          ${CL.running ? '清理中…' : (CL.checkedCount ? `清理选中 ${CL.checkedCount} 项 · ${fmtBytes(CL.checkedSize)}` : '请先勾选要清理的项目')}</button>` : ''}
+        ${CL.items.length ? (clNoRoot()
+    ? `<div class="cl-noroot">清理系统目录要写 /var、/tmp、数据卷根目录，应用用户没有这个权限；扫描结果可以照常看。</div>
+       ${typeof fnBtn === 'function' ? fnBtn('desktop', '打开飞牛桌面') : ''}`
+    : `<button class="btn btn-sm btn-primary" data-act="cl-run" ${CL.running || !CL.checkedCount ? 'disabled' : ''}>
+          ${CL.running ? '清理中…' : (CL.checkedCount ? `清理选中 ${CL.checkedCount} 项 · ${fmtBytes(CL.checkedSize)}` : '请先勾选要清理的项目')}</button>`) : ''}
         ${CL.scannedAt ? `<div class="sf-11" style="margin-top:8px">扫描于 ${esc(CL.scannedAt)}</div>` : ''}` : ''}
       </div>
     </div>
@@ -310,7 +319,7 @@ function clItemHtml(it) {
       ${sample}
     </div>
     <span class="cl-row-s">${esc(it.size_text || '')}</span>
-    <button class="cl-row-act" data-act="cl-one" data-key="${esc(k)}" title="只清理这一项" aria-label="只清理这一项">${ico('trash', 13)}</button>
+    ${clNoRoot() ? '' : `<button class="cl-row-act" data-act="cl-one" data-key="${esc(k)}" title="只清理这一项" aria-label="只清理这一项">${ico('trash', 13)}</button>`}
   </div>`;
 }
 
@@ -350,6 +359,10 @@ function clScopeHtml() {
 /* ---------------- 操作 ---------------- */
 
 async function clRunItems(list) {
+  if (clNoRoot()) {
+    toast('清理系统目录需要系统权限，面板做不了；请在飞牛系统里清理');
+    return;
+  }
   CL.running = true;
   CL.result = '';
   clPaint();

@@ -141,36 +141,26 @@ func permNote() string {
 // 需要系统权限才能做的事：写系统状态、读裸设备、改内核/网络配置
 // 只列真正会失败的那些，读接口（总览、磁盘容量、服务列表、连接列表、日志…）
 // 在应用用户下本来就能跑，不要拦。
+//
+// 判定标准（2026-12-13 复核，逐条看过实现或真机实测）：
+//
+//	· 要写 /etc、/var、systemd、应用中心 rpcbroker，或杀别人的进程 → 拦；
+//	· 要 SOCK_RAW / 抓包 / SMART 命令 / btrfs scrub → 拦；
+//	· 只是读写自己的 JSON、走普通 TCP、ReadAt 块设备（disk 组）→ 不拦。
+//
+// 曾经误拦、已放回的：带宽测速（http.Client）、路由追跑（traceroute 实测可跑）、
+// 流量统计开关（只改内存）、磁盘测速（只 ReadAt，disk 组可读）、回收站移入/恢复/清空
+// （写数据卷，靠「授权目录」而不是 root）、清空威胁记录、忽略规则（都是自己的 JSON）。
 var rootRoutes = map[string]string{
 	"/api/services/act":             "启停系统服务",
 	"/api/net/dispose":              "处理异常连接",
-	"/api/net/threats/clear":        "清空威胁记录",
-	"/api/sec/ignore":               "修改威胁防护规则",
-	"/api/sec/scan":                 "手动扫描",
-	"/api/sec/quarantine":           "隔离/恢复文件",
-	"/api/sec/realtime":             "开关实时防护",
 	"/api/cleanup/run":              "清理系统目录",
-	"/api/space/trash":              "把文件移入回收站",
-	"/api/space/trash/restore":      "从回收站恢复",
-	"/api/space/trash/purge":        "清空回收站",
-	"/api/space/maint":              "维护存储卷",
 	"/api/nd/reach/fix":             "修复网络配置",
-	"/api/nd/speed/start":           "带宽测试",
-	"/api/nd/speed/stop":            "带宽测试",
-	"/api/nd/speed/set":             "带宽测试",
-	"/api/nd/traffic/ctl":           "流量控制",
 	"/api/nd/capture/start":         "抓包",
 	"/api/nd/capture/stop":          "抓包",
 	"/api/nd/capture/del":           "抓包",
 	"/api/nd/tool":                  "网络工具（ping / traceroute）",
-	"/api/nd/trace":                 "路由追踪",
-	"/api/hardware/stress/start":    "压力测试",
-	"/api/hardware/stress/stop":     "压力测试",
-	"/api/hardware/stress/pause":    "压力测试",
-	"/api/hardware/usb/verify":      "校验 USB 设备",
-	"/api/hardware/usb/verify/stop": "校验 USB 设备",
 	"/api/st/smart":                 "读取 SMART",
-	"/api/st/speed":                 "磁盘测速",
 	"/api/st/scrub":                 "RAID 校验",
 	"/api/st/selftest":              "硬盘自检",
 	"/api/st/snap/delete":           "删除快照",
@@ -213,10 +203,28 @@ var dockerRoutes = map[string]string{
 	"/api/docker/settings":         "Docker 设置",
 }
 
+// 需要读数据卷的操作：不是 root 的事，是「应用设置 → 授权目录」的事。
+// 扫描、隔离、回收站都是普通文件读写（os.Rename / WalkDir），只要有授权就能跑；
+// 没授权时不要报「需要系统权限」，那句话会把人指去错误的页面。
+var dataRoutes = map[string]string{
+	"/api/sec/scan":            "扫描共享目录",
+	"/api/sec/quarantine":      "隔离 / 恢复文件",
+	"/api/sec/realtime":        "实时防护",
+	"/api/space/trash":         "把文件移入回收站",
+	"/api/space/trash/restore": "从回收站恢复",
+	"/api/space/trash/purge":   "清空回收站",
+	// USB 校验是在挂载点里写临时文件再读回来，靠授权目录，不是 root
+	"/api/hardware/usb/verify":      "校验 USB 设备",
+	"/api/hardware/usb/verify/stop": "校验 USB 设备",
+}
+
 // 返回 (是否拒绝, 能力 key, 中文说明)
 func permCheck(path string) (bool, string, string) {
 	if what, hit := rootRoutes[path]; hit && !perm.Root {
 		return true, "root", "「" + what + "」需要系统权限。面板以应用用户 " + perm.User + " 运行，请到飞牛系统的对应页面操作。"
+	}
+	if what, hit := dataRoutes[path]; hit && !perm.Data {
+		return true, "data", "「" + what + "」要读写数据卷，当前应用还没有被授权访问共享目录。请到飞牛「应用设置 → 授权目录」里给本应用加上要处理的目录（只读即可），再回来重试。"
 	}
 	if what, hit := dockerRoutes[path]; hit {
 		if !perm.Docker {

@@ -179,6 +179,8 @@ async function drawSecScan() {
         </div>
       </div>
       <div class="ts-note">扫描是对 NAS 场景的定向检测（webshell / 勒索 / 伪装文件），不是通用病毒库。ClamAV 的百万级库主要针对传统 Windows 病毒，NAS 上能碰到的很少，所以只作为可选的补充检测（当前版本使用内置引擎）。</div>
+      ${(typeof PERM !== 'undefined' && PERM.data === false)
+    ? `<div class="hint hint-warn">当前应用还没有被授权读取共享目录，扫描扫不到文件、隔离也移不动。请到飞牛「应用设置 → 授权目录」给本应用加上要检查的目录（只读即可）。</div>` : ''}
       ${S.secRulesOpen ? `<div class="ts-code">${ruleRows}</div>` : ''}
       ${(d.findings || []).length ? `
         <div class="ts-find-h"><b>扫描发现 ${d.findings.length} 个可疑文件</b>

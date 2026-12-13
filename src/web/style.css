@@ -5871,3 +5871,19 @@ table.tb tbody tr { transition: background-color .14s var(--ease-soft); }
   /* 纯装饰的比例条，让出 76px 给 IP */
   .rm-rank .bar { display: none; }
 }
+
+/* 非 root：这些位置原本是「点了必然失败」的按钮，现在只留一句说明。
+   四处共用一行灰字，不抢主内容；带 fnBtn 的地方按钮跟在后面。 */
+.cl-noroot,
+.dk-noRoot,
+.nd-noRoot,
+.nc-noroot {
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-3);
+  max-width: 320px;
+}
+.cl-noroot { margin-bottom: 6px; }
+.dk-noRoot { margin: 6px 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nd-noRoot { padding: 8px 10px; background: var(--surface); border-radius: 6px; }
+.nc-noroot { display: inline-block; font-size: 11.5px; color: var(--text-3); }

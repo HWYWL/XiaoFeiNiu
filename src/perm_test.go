@@ -157,10 +157,10 @@ func TestPermCheckAllowsReadOnlyRoutes(t *testing.T) {
 /* ---------------- 路由表本身的卫生 ---------------- */
 
 func TestPermRouteTablesSane(t *testing.T) {
-	if len(rootRoutes) == 0 || len(dockerRoutes) == 0 {
+	if len(rootRoutes) == 0 || len(dockerRoutes) == 0 || len(dataRoutes) == 0 {
 		t.Fatal("路由表不能为空")
 	}
-	for name, tbl := range map[string]map[string]string{"rootRoutes": rootRoutes, "dockerRoutes": dockerRoutes} {
+	for name, tbl := range map[string]map[string]string{"rootRoutes": rootRoutes, "dockerRoutes": dockerRoutes, "dataRoutes": dataRoutes} {
 		for path, what := range tbl {
 			if !strings.HasPrefix(path, "/api/") {
 				t.Errorf("%s 的 %q 不是 /api/ 开头", name, path)
@@ -178,11 +178,30 @@ func TestPermRouteTablesSane(t *testing.T) {
 		if _, both := dockerRoutes[path]; both {
 			t.Errorf("%q 同时在 rootRoutes 与 dockerRoutes 里，docker 判定不可达", path)
 		}
+		if _, both := dataRoutes[path]; both {
+			t.Errorf("%q 同时在 rootRoutes 与 dataRoutes 里，data 判定不可达", path)
+		}
 	}
 	// 已知会破坏系统的动作必须在表里
-	for _, must := range []string{"/api/cleanup/run", "/api/services/act", "/api/st/smart", "/api/sec/scan"} {
+	for _, must := range []string{"/api/cleanup/run", "/api/services/act", "/api/st/smart", "/api/st/scrub"} {
 		if _, ok := rootRoutes[must]; !ok {
 			t.Errorf("危险动作 %q 没登记 rootRoutes，非 root 下会被放过", must)
+		}
+	}
+	// 这些是「要数据卷权限」而不是 root：扫描、隔离、回收站——归到 dataRoutes，
+	// 报错才会指去「授权目录」而不是「请到飞牛系统页面」。
+	for _, must := range []string{"/api/sec/scan", "/api/sec/quarantine", "/api/space/trash"} {
+		if _, ok := dataRoutes[must]; !ok {
+			t.Errorf("%q 应该登记在 dataRoutes（需要授权目录，不是 root）", must)
+		}
+		if _, ok := rootRoutes[must]; ok {
+			t.Errorf("%q 不该同时留在 rootRoutes：会给出错误的去处", must)
+		}
+	}
+	// 误拦会被用户当成「功能坏了」：这几条实测非特权，必须在 rootRoutes 之外
+	for _, mustNot := range []string{"/api/nd/speed/start", "/api/nd/trace", "/api/st/speed", "/api/space/maint", "/api/hardware/stress/start"} {
+		if _, ok := rootRoutes[mustNot]; ok {
+			t.Errorf("%q 实测不需要 root，留在 rootRoutes 会让功能白丢", mustNot)
 		}
 	}
 	for _, must := range []string{"/api/docker/action", "/api/docker/images/pull"} {
