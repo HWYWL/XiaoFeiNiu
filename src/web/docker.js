@@ -310,7 +310,9 @@ function dkOverview(st) {
           <button class="btn btn-sm btn-primary" data-act="dk-check-update">全部镜像更新</button>
           <button class="btn btn-sm" data-act="dk-tab" data-tab="settings">管理加速源</button>
         </div>
-        <div class="dkm-note">检查过 ${esc(upd.checked_at || '还没有检查')}；只有拉过 latest 或固定 tag 的镜像能判断有没有新版本。</div>
+        <div class="dkm-note">${upd.summary && upd.summary.total
+          ? `上次检查 ${esc(upd.checked_at || '—')}：${esc(dkUpdSummaryText(upd))} · <a class="dkm-link" data-act="dk-tab" data-tab="images">看镜像明细 ›</a>`
+          : '还没检查过镜像更新。点上面的按钮比对远端仓库，只有能从仓库读到清单的镜像才判断得出有没有新版本。'}</div>
       </div>
     </div>
     <div class="dkm-grid2">
@@ -355,6 +357,35 @@ function dkAgoText(v) {
   if (!m) return v;
   const unit = { second: '秒', minute: '分钟', hour: '小时', day: '天', week: '周', month: '个月', year: '年' }[m[2]];
   return m[1] + ' ' + unit + '前';
+}
+
+// 镜像更新状态：后端 dkUpdItem.Status → 小圆角标签
+const DK_UPD_PILL = {
+  latest: ['ok', '最新', '远端 digest 与本地一致'],
+  update: ['blue', '有更新', '远端 digest 与本地不同，可以拉新版本'],
+  local: ['', '本地', '本地构建或导入的镜像，没有远端仓库可比'],
+  offline: ['bad', '连不上', '加速源和原仓库都没读到清单'],
+  denied: ['bad', '需登录', '私有仓库需要 docker login'],
+  missing: ['bad', '无此标签', '仓库里没有这个标签'],
+};
+
+function dkUpdPill(status, note) {
+  const m = DK_UPD_PILL[status];
+  if (!m) return '';
+  return `<span class="dkm-tag ${m[0]}" title="${esc(note || m[2])}">${m[1]}</span>`;
+}
+
+// 一句话汇总，用在概览与镜像页顶部
+function dkUpdSummaryText(upd) {
+  const s = (upd && upd.summary) || {};
+  if (!s.total) return '';
+  const bits = [];
+  if (s.update) bits.push(`${s.update} 个有更新`);
+  if (s.latest) bits.push(`${s.latest} 个已是最新`);
+  if (s.local) bits.push(`${s.local} 个本地镜像`);
+  const bad = (s.offline || 0) + (s.denied || 0) + (s.missing || 0);
+  if (bad) bits.push(`${bad} 个没读到远端清单`);
+  return bits.join(' · ');
 }
 
 function dkCtrBadge(c) {
@@ -579,6 +610,7 @@ function dkProjEditor(st, p) {
 function dkImages(st) {
   const d = st.data.images;
   if (!d) return '<div class="card"><div class="empty">正在读取镜像…</div></div>';
+  const upd = d.updates || {};
   const subTabs = `
     <div class="dkm-subtabs">
       <span class="dkm-subtab ${st.sub === 'local' ? 'on' : ''}" data-act="dk-sub" data-sub="local">${ico('down', 13)}本地镜像<span class="dkm-n">${d.count || 0}</span></span>
@@ -616,8 +648,8 @@ function dkImages(st) {
     <div class="dkm-tr">
       <span class="dkm-img-ic">${dkCtrBadge({ repo: i.repo })}</span>
       <div class="dkm-ctr-name">
-        <div class="dkm-ctr-t">${esc(i.dangling ? '无标签镜像' : i.repo)}${i.dangling ? '<span class="dkm-tag bad">悬空</span>' : ''}</div>
-        <div class="dkm-ctr-s dkm-mono">${esc(i.id)}</div>
+        <div class="dkm-ctr-t"><span class="dkm-ctr-n">${esc(i.dangling ? '无标签镜像' : i.repo)}</span>${i.dangling ? '<span class="dkm-tag bad">悬空</span>' : ''}${dkUpdPill(i.upd, i.upd_note)}</div>
+        <div class="dkm-ctr-s dkm-mono">${esc(i.id)}${i.dangling ? '' : `<em class="dkm-img-tag2">${esc(i.tag)}</em>`}</div>
       </div>
       <span class="dkm-mono dkm-img-tag">${esc(i.dangling ? '无标签' : i.tag)}</span>
       <span class="dkm-num">${fmtBytes(i.size)}</span>
@@ -629,17 +661,26 @@ function dkImages(st) {
       </span>
     </div>`).join('');
 
+  const updLine = upd.summary && upd.summary.total
+    ? `<div class="dkm-updbar">
+         <span class="dkm-updbar-t">${ico('refresh', 13)}上次检查 ${esc(upd.checked_at || '—')}：${esc(dkUpdSummaryText(upd))}</span>
+         <button class="btn btn-sm" data-act="dk-check-update">再检查一次</button>
+       </div>`
+    : '';
+
   return `
     <div class="dkm-sec">
       <div class="dkm-tools">
         ${subTabs}
         <div class="dkm-search">${ico('search', 14)}<input id="dkmQ" placeholder="筛选本地镜像：名字 / 标签 / 容器" value="${esc(st.q)}"></div>
         <div class="dkm-tools-r">
+          <button class="btn btn-sm" data-act="dk-check-update">检查更新</button>
           <button class="btn btn-sm" data-act="dk-prune" data-kind="dangling">清理悬空</button>
           <button class="btn btn-sm" data-act="dk-prune" data-kind="build">清理构建缓存</button>
           <button class="btn btn-sm" data-act="dk-refresh">刷新</button>
         </div>
       </div>
+      ${updLine}
       <div class="dkm-tb dkm-tb-img">
         <div class="dkm-tr hd"><span></span><span>镜像</span><span>标签</span><span>大小</span><span>使用的容器</span><span>创建时间</span><span>操作</span></div>
         ${rows || '<div class="dkm-empty-line">没有匹配的镜像</div>'}
@@ -1103,7 +1144,15 @@ document.addEventListener('click', async (e) => {
     toast('正在检查镜像更新…');
     try {
       const d = await api('/api/docker/updates/check', { method: 'POST', body: '{}' });
-      toast(`检查完成：${d.checked} 个镜像，${d.reachable} 个能连上仓库`);
+      const s = d.summary || {};
+      const bits = [];
+      if (s.update) bits.push(`${s.update} 个有更新`);
+      if (s.latest) bits.push(`${s.latest} 个已是最新`);
+      if (s.local) bits.push(`${s.local} 个本地镜像跳过`);
+      const bad = (s.offline || 0) + (s.denied || 0) + (s.missing || 0);
+      if (bad) bits.push(`${bad} 个没读到远端清单`);
+      toast(`检查完成：${bits.join(' · ') || '没有可检查的镜像'}`);
+      await dkLoad(false);
     } catch (err) { toast('检查失败：' + err.message); }
     el.disabled = false;
     return;

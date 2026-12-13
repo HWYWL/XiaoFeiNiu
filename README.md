@@ -180,6 +180,7 @@ GET  /api/remote            GET  /api/about
 - **socket 只对网关开放**：`app.sock` 从 0666 收到 **0660**，再用 ACL 单独授权网关用户 `www-data`（`setfacl -m u:www-data:rw`），Accept 之后还会用 `SO_PEERCRED` 校验对端 uid，只放行 root 与 `www-data`——其它本机账号即使有 shell 也不能直连 socket 调 API。系统缺 `setfacl` 或 ACL 没生效时会自动退回 0666 并在日志里写告警（宁可放宽也不让网关连不上、UI 打不开）。飞牛的 `trimafs2` 对 `Administrators` 组账号有兜底放行，所以权限位对管理员账号不一定拦得住，真正把关的是 `SO_PEERCRED` 这层；平台以后若换代理用户，可用 `APP_SOCK_PEER_ALLOW_UID=0,712,...` 追加放行 uid，`APP_SOCK_PEER_ENFORCE=0` 则退回只记录不拦截。部署后可用 `python scripts/check_socket_guard.py` 自检权限位、ACL、直连是否被拒、网关是否 200。（TCP 反方向同理：`127.0.0.1:38090` 与 socket 是同一套 API、同样没有任何鉴权，而 TCP 拿不到对端 uid 没法做校验，所以默认**不监听**，只有显式 `APP_TCP=1` 才开，仅供本地调试。）
 - 因此**系统级操作不可用**：SMART 详情、服务启停、防火墙、抓包、清理系统目录、磁盘测速、应用安装卸载、写飞牛桌面图标。这些页面/按钮保留入口，点了会直接说明「需要系统权限，请到飞牛系统的对应页面操作」，不会出现点了没反应。
 - 空间分析需要先授权：飞牛「应用设置 → 授权目录」里给本应用添加要统计的目录（只读即可），否则页面会提示未授权。
+- **镜像更新检查**：`/api/docker/updates/check` 先看本地 `RepoDigests`——`docker build` / `docker import` 出来的镜像没有远端仓库，直接标「本地」不计失败；有仓库的走 registry v2 HTTP API，先试启用的加速源（`/etc/docker/daemon.json` 的 `registry-mirrors` 也参与）再试原仓库，用远端 `Docker-Content-Digest` 与本地 digest 比对得出「已是最新 / 有更新」。之所以不用 `docker manifest inspect`：它不读加速源、直连 registry-1.docker.io，国内基本上必然失败，且会把本地镜像一起算成「连不上」，看起来像「6 个镜像 0 个能连上」。
 - Docker、日志、硬件信息、网络连接、存储容量、应用列表仍然完整可用（靠上面三个用户组）。
 - 体检在启动 2 秒后自动跑一次，之后每 30 分钟刷新一次；首页健康度因此不会空着。
 - 清理页的「应用日志」默认标记为「谨慎」，不会随默认勾选一起清。

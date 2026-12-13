@@ -3881,6 +3881,25 @@ body.sheet-on { overflow: hidden; }
 .dkm-tb-ctr .dkm-tr { grid-template-columns: 18px 30px minmax(140px, 1.25fr) minmax(120px, 1.1fr) 86px 116px 92px 104px 62px 66px; }
 .dkm-tb-proj .dkm-tr { grid-template-columns: 18px 30px minmax(200px, 1.5fr) minmax(120px, 1fr) 96px 84px; }
 .dkm-tb-img .dkm-tr { grid-template-columns: 30px minmax(150px, 1.4fr) 128px 84px minmax(110px, 1fr) 92px 66px; }
+
+/* 手机上放不下 7 列：收起「使用的容器 / 创建时间」，标签压到一行省略，
+   顺便把镜像名让成 1fr —— 否则右侧「大小」列会被切在屏幕外 */
+/* 窄屏把标签并到镜像名第二行，桌面不显示 */
+.dkm-tb-img .dkm-img-tag2 { display: none; margin-left: 6px; font-style: normal; color: var(--text-2); }
+
+@media (max-width: 640px) {
+  /* 头像 + 名字 + 大小 + 操作；标签挪到名字下面，容器/时间收起 */
+  .dkm-tb-img .dkm-tr { grid-template-columns: 26px minmax(0, 1fr) 60px 54px; gap: 6px; }
+  .dkm-tb-img .dkm-tr > *:nth-child(3),
+  .dkm-tb-img .dkm-tr > *:nth-child(5),
+  .dkm-tb-img .dkm-tr > *:nth-child(6) { display: none; }
+  .dkm-tb-img .dkm-ctr-acts { gap: 2px; }
+  .dkm-tb-img .dkm-img-tag2 { display: inline; }
+  /* 工具条在窄屏上要能折行，不然 4 个按钮会顶出屏幕 */
+  .dkm-tools { gap: 8px; }
+  .dkm-search { flex: 1 1 100%; min-width: 0; }
+  .dkm-tools-r { flex: 1 1 100%; margin-left: 0; justify-content: flex-end; flex-wrap: wrap; }
+}
 .dkm-tb-net .dkm-tr { grid-template-columns: 170px 90px 140px 130px minmax(140px, 1fr) 90px; }
 .dkm-tb-mir .dkm-tr { grid-template-columns: 44px 140px minmax(180px, 1fr) 78px 130px 66px; }
 
@@ -3898,6 +3917,13 @@ body.sheet-on { overflow: hidden; }
 .dkm-av-proj { background: var(--success-weak); color: var(--success-ink); }
 .dkm-ctr-name { min-width: 0; }
 .dkm-ctr-t { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dkm-ctr-t .dkm-ctr-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dkm-ctr-t .dkm-tag { flex: none; }
+/* 上次「检查镜像更新」的结论条：一行灰底，不占额外心智 */
+.dkm-updbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; padding: 7px 10px; border-radius: 8px; background: var(--surface); }
+.dkm-updbar-t { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-3); }
+.dkm-updbar-t svg { color: var(--text-3); }
+.dkm-updbar .btn { margin-left: auto; }
 .dkm-ctr-s { margin-top: 2px; font-size: 10.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dkm-tag {
   display: inline-flex; align-items: center; height: 17px; padding: 0 5px; border-radius: 3px;
