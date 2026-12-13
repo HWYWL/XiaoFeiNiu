@@ -4546,6 +4546,8 @@ body.qd-view-on .shell { display: none; }
 /* 官方应用中心装的应用：标识 + 一键更新里的说明 */
 .tag-official { background: var(--surface); color: var(--text-2); border: 1px dashed var(--border); }
 .store-off-note { color: var(--text-3); }
+/* 非 root：行内不摆按钮，只在元信息里标一句该去哪儿更新 */
+.store-noroot { color: var(--brand); }
 
 /* 安装/更新进度 */
 .progress { height: 5px; border-radius: 3px; background: var(--surface); overflow: hidden; }

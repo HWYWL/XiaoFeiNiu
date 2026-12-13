@@ -25,7 +25,8 @@ const ST = {
   keyword: '', category: 'all', appType: 'all', platform: 'all',
   view: 'grid', page: 1,
   detail: null,
-  installed: {}, installedApps: [], cliAvailable: true, official: {},
+  installed: {}, installedApps: [], cliAvailable: true, official: {}, officialKnown: true,
+  canWrite: true,
   op: { running: false, id: '', pct: 0, msg: '', action: '', slug: '', name: '' },
   opResult: null,
   confirm: null,
@@ -56,6 +57,18 @@ window.stIconErr = stIconErr;
 function stOfficial(a) {
   const k = String(a.appname || a.slug || '').toLowerCase();
   return !!(k && ST.official[k]);
+}
+
+// 写操作用不了系统权限：飞牛要求第三方应用以包用户运行，装/升/卸都由应用中心做。
+// 非 root 时不摆点了必然失败的按钮，只说明去哪儿做。
+function stNoRoot() {
+  if (ST.canWrite === false) return true;
+  return typeof PERM !== 'undefined' && !PERM.root;
+}
+function stNoRootHint(short) {
+  if (short) return '到应用中心更新';
+  return '面板以应用用户运行，装 / 升 / 卸都要写飞牛应用中心，没有这个权限。'
+    + '请到飞牛桌面「应用中心 → 已安装」操作。';
 }
 
 function stStatus(a) {
@@ -104,6 +117,9 @@ async function stLoadInstalled() {
     ST.installedApps = d.installed || [];
     ST.installed = d.versions || {};
     ST.cliAvailable = d.available !== false;
+    // can_write=false：后端以应用用户运行，装/升/卸进不了应用中心（老版本没这个字段）
+    if (typeof d.can_write === 'boolean') ST.canWrite = d.can_write;
+    if (typeof d.official_known === 'boolean') ST.officialKnown = d.official_known;
     const off = {};
     ST.installedApps.forEach((a) => {
       if (a.official) off[String(a.appname || '').toLowerCase()] = true;
@@ -148,7 +164,8 @@ function stPageNow(n) { return Math.min(Math.max(ST.page || 1, 1), stPageCount(n
 PAGES.apps = async (view) => {
   ST.page = 1;
   ST.detail = null;
-  view.innerHTML = pageHead('应用商店', '软件源里的飞牛应用，装包走应用中心', `
+  view.innerHTML = pageHead('应用商店',
+    stNoRoot() ? '只读 · 装 / 升 / 卸到飞牛应用中心' : '软件源里的飞牛应用，装包走应用中心', `
       <button class="btn btn-sm" data-act="st-refresh">${ico('refresh', 13)}刷新清单</button>
       <button class="btn btn-sm" data-act="st-settings">${ico('settings', 13)}软件源</button>`)
     + `<div class="panel" style="border-radius:0 0 8px 8px;border-top:none"><div class="panel-body" id="stBody">
@@ -176,6 +193,7 @@ PAGES.apps = async (view) => {
               </div>
             </div>
           </div>
+          <div id="stStoreHint"></div>
           <div class="store-cats" id="stCats"></div>
           <div id="stListWrap"></div>
           <div class="conn-pager" id="stPager"></div>
@@ -204,6 +222,9 @@ function stPaint() {
     <div class="tab ${ST.tab === 'installed' ? 'active' : ''}" data-act="st-tab" data-tab="installed">已安装（${instN}）</div>`;
   const boxStore = $('#stTabStore');
   const boxInst = $('#stTabInst');
+  // 市场 tab 里也没了安装按钮，得先说清楚为什么，不然像页面坏了
+  const sh = $('#stStoreHint');
+  if (sh) sh.innerHTML = stNoRoot() ? `<div class="hint store-local-hint">${esc(stNoRootHint())}</div>` : '';
   if (boxStore) boxStore.style.display = ST.tab === 'store' ? '' : 'none';
   if (boxInst) boxInst.style.display = ST.tab === 'installed' ? '' : 'none';
   document.querySelectorAll('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === ST.view));
@@ -300,6 +321,8 @@ function stOpInline(a) {
 
 function stFootBtn(a) {
   const st = stStatus(a);
+  // 非 root 下市场里的「安装 / 卸载」也走应用中心，点了必然 500，干脆不摆
+  if (stNoRoot()) return '';
   if (!ST.cliAvailable) return '';
   if (st === 'not_installed') {
     return `<button class="btn btn-sm btn-primary" data-act="st-install" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>安装</button>`;
@@ -354,8 +377,12 @@ function stPaintInstalled() {
   if (!wrap) return;
   const rows = stInstalledRows();
   const updAll = ST.apps.filter((a) => stStatus(a) === 'update');
+  const noRoot = stNoRoot();
+  // 非 root 下读不到 appcenter 库，「官方 / 非官方」没有判定依据；
+  // 而且不论哪种，升级都得走应用中心 —— 所以不按 official 分流，直接全算「有新版本」。
   const upd = updAll.filter((a) => !stOfficial(a));
   const updOff = updAll.length - upd.length;
+  const shown = noRoot ? updAll : upd;
 
   if (bar) {
     bar.innerHTML = ST.op.running
@@ -374,8 +401,11 @@ function stPaintInstalled() {
   }
 
   wrap.innerHTML = `
-    ${upd.length || updOff ? `<div class="card-head"><span class="card-sub">${upd.length ? `有 ${upd.length} 个应用可更新` : '没有可一键更新的应用'}${updOff ? `<span class="store-off-note">，另有 ${updOff} 个官方应用要到应用中心更新</span>` : ''}</span>
-      ${upd.length ? `<button class="btn btn-sm btn-primary" data-act="st-upgrade-all" ${ST.op.running ? 'disabled' : ''}>${ico('down', 13)}一键更新所有（${upd.length}）</button>` : ''}</div>` : ''}
+    ${noRoot ? `<div class="hint store-local-hint">${esc(stNoRootHint())}</div>` : ''}
+    ${shown.length || updOff ? `<div class="card-head"><span class="card-sub">${shown.length
+      ? (noRoot ? `有 ${shown.length} 个应用有新版本，要更新请到飞牛应用中心` : `有 ${shown.length} 个应用可更新`)
+      : '没有可更新的应用'}${updOff ? `<span class="store-off-note">，另有 ${updOff} 个官方应用要到应用中心更新</span>` : ''}</span>
+      ${shown.length && !noRoot ? `<button class="btn btn-sm btn-primary" data-act="st-upgrade-all" ${ST.op.running ? 'disabled' : ''}>${ico('down', 13)}一键更新所有（${shown.length}）</button>` : ''}</div>` : ''}
     ${ST.error && !ST.apps.length ? `<div class="hint store-local-hint">软件源暂时连不上（${esc(ST.error)}）。下面是本机已安装的应用，版本对比与更新检查要等源恢复。</div>` : ''}
     <div class="store-list">${rows.map(stInstRow).join('')}</div>`;
 }
@@ -383,6 +413,7 @@ function stPaintInstalled() {
 function stInstRow(a) {
   const st = stStatus(a);
   const off = stOfficial(a);
+  const noRoot = stNoRoot();
   const badge = st === 'update' ? '<span class="store-status store-status-update">可更新</span>'
     : st === 'installed' ? '<span class="store-status store-status-installed">已安装</span>' : '';
   const src = stIconSrc(a);
@@ -405,14 +436,15 @@ function stInstRow(a) {
           ${a.category && /[^\x00-\x7F]/.test(a.category) ? `<span>${esc(a.category)}</span>` : ''}
           ${port ? `<span>端口 ${port}</span>` : ''}
           ${a.updated_at ? `<span>更新于 ${esc(String(a.updated_at).slice(0, 10))}</span>` : ''}
+          ${st === 'update' && noRoot ? `<span class="store-noroot">${esc(stNoRootHint(true))}</span>` : ''}
         </div>
         ${stOpInline(a)}
       </div>
       <div class="store-row-actions">
         ${res}
         ${href && !a.__local ? `<a class="btn btn-sm" href="${esc(href)}" target="_blank" rel="noopener" data-act="st-noop">打开</a>` : ''}
-        ${st === 'update' ? `<button class="btn btn-sm btn-primary" data-act="st-upgrade" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>更新</button>` : ''}
-        ${ST.cliAvailable && !a.__local ? `<button class="btn btn-sm btn-danger" data-act="st-uninstall" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>卸载</button>` : ''}
+        ${st === 'update' && !noRoot ? `<button class="btn btn-sm btn-primary" data-act="st-upgrade" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>更新</button>` : ''}
+        ${ST.cliAvailable && !a.__local && !noRoot ? `<button class="btn btn-sm btn-danger" data-act="st-uninstall" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>卸载</button>` : ''}
       </div>
     </div>`;
 }
@@ -436,12 +468,12 @@ function stDetailHtml(a) {
   const icon = src
     ? `<img class="store-icon" src="${esc(src)}" alt="" data-name="${esc(a.display_name)}" onerror="stIconErr(this)">`
     : `<span class="store-icon store-icon-ph">${esc((a.display_name || '?').slice(0, 1))}</span>`;
-  // 装包走 appcenter-cli，写的是应用中心的状态：应用用户下必然被拒。
-  // 飞牛的应用中心没有可直达的地址（/app-center 只是后台 API），所以这里不摆
-  // 点了就报错的按钮，也不放把人送到桌面还得自己找的按钮，只把原因写成一句话。
-  const noRoot = typeof PERM !== 'undefined' && !PERM.root;
+  // 装包走 appcenter-cli，写的是应用中心的状态：应用用户下连 rpcbroker 都连不上
+  // （dial unix /run/trim_app_cgi/rpcbroker: permission denied）。
+  // 飞牛的应用中心没有可直达的地址，所以这里不摆点了就报错的按钮，只把原因和去处写成一句话。
+  const noRoot = stNoRoot();
   const actions = noRoot
-    ? `<span class="store-cli-warn">安装 / 卸载 / 更新要写飞牛应用中心，面板以应用用户运行没有这个权限，请在飞牛桌面打开「应用中心」操作。</span>`
+    ? `<span class="store-cli-warn">${esc(stNoRootHint())}</span>`
     : ST.cliAvailable ? `
     ${st === 'not_installed' ? `<button class="btn btn-primary" data-act="st-install" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>${ST.op.running && ST.op.action === 'install' && ST.op.slug === a.slug ? '安装中…' : '安装'}</button>` : ''}
     ${st === 'update' ? `<button class="btn btn-primary" data-act="st-upgrade" data-slug="${esc(a.slug)}" ${ST.op.running ? 'disabled' : ''}>更新到 v${esc(a.fpk_version || a.version)}</button>` : ''}

@@ -592,12 +592,34 @@ func stShortErr(err error) string {
 //
 // 查询走 su postgres + psql（root 下 peer 认证只对 postgres 用户成立），结果缓存 60 秒。
 var (
-	stOffMu   sync.Mutex
-	stOffData map[string]bool
-	stOffAt   time.Time
+	stOffMu    sync.Mutex
+	stOffData  map[string]bool
+	stOffAt    time.Time
+	stOffKnown bool // 这次判定到底有没有真的读到库（非 root 下读不到）
 )
 
+// stOfficialKnown 来源判定是否可信。以应用用户运行时读不了 appcenter 库，
+// 此时「不是官方」是假结论，前端不该据此显示/隐藏「官方商店」标签。
+func stOfficialKnown() bool {
+	stOfficialApps()
+	stOffMu.Lock()
+	defer stOffMu.Unlock()
+	return stOffKnown
+}
+
 func stOfficialApps() map[string]bool {
+	// 非 root 下这一步必然失败（su postgres 要密码，实测 Authentication failure），
+	// 而且每次都要 fork 一个 su、等它超时。直接短路，标记成「未判定」。
+	if !perm.Root {
+		stOffMu.Lock()
+		defer stOffMu.Unlock()
+		if stOffData == nil {
+			stOffData = map[string]bool{}
+		}
+		stOffKnown = false
+		stOffAt = time.Now()
+		return stOffData
+	}
 	stOffMu.Lock()
 	defer stOffMu.Unlock()
 	if stOffData != nil && time.Since(stOffAt) < 60*time.Second {
@@ -609,7 +631,9 @@ func stOfficialApps() map[string]bool {
 	cmd := exec.CommandContext(ctx, "su", "postgres", "-c",
 		`psql -d appcenter -A -t -F '|' -c "select app_name, coalesce(source_id,'') from app"`)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	known := false
 	if b, err := cmd.Output(); err == nil {
+		known = true
 		for _, line := range strings.Split(string(b), "\n") {
 			line = strings.TrimSpace(line)
 			if line == "" {
@@ -625,6 +649,7 @@ func stOfficialApps() map[string]bool {
 		}
 	}
 	stOffData = out
+	stOffKnown = known
 	stOffAt = time.Now()
 	return out
 }
@@ -1092,7 +1117,11 @@ func apiStList(w http.ResponseWriter, r *http.Request) {
 
 func apiStInstalled(w http.ResponseWriter, r *http.Request) {
 	versions, list := stInstalled()
-	ok(w, map[string]any{"available": true, "installed": list, "versions": versions})
+	ok(w, map[string]any{
+		"available": true, "installed": list, "versions": versions,
+		// 非 root 下读不到 appcenter 库，「不是官方」只是默认值，前端别当结论用
+		"official_known": stOfficialKnown(), "can_write": perm.Root,
+	})
 }
 
 func apiStConfig(w http.ResponseWriter, r *http.Request) {
