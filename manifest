@@ -14,4 +14,4 @@ service_port          = 38090
 checkport             = true
 ctl_stop              = true
 os_min_version        = 1.1.3100
-changelog             = 依赖安全升级：golang.org/x/crypto 从 v0.39.0 升到 v0.61.0，上架公告里 Dependabot 报的 15 条告警（7 条严重）其中大半落在这一项上（SSH 终端的加密与密钥交换都走它）。同时 go mod tidy 清掉了三个从没被 import 的残留依赖（x/net、x/term、x/text、creack/pty），现在整个项目只剩 x/crypto 一个直接依赖，攻击面更小。功能与界面无变化；升级后已逐项复验：登录鉴权、SSH 终端连接与命令执行、端口转发、密钥登录、Docker 与硬件页数据。
+changelog             = 依赖安全升级：SSH 终端用的加密库 golang.org/x/crypto 从 v0.39.0 升到 v0.61.0（跨 22 个小版本），同时把构建工具链固定到 Go 1.27.5 —— 上架公告里 Dependabot 报的 15 条告警，大部分出在前者，剩下 4 条在标准库（net/http、encoding/json，1.27.5 已修）。升级后 govulncheck 全量扫描（arm64 目标）结果为 0 漏洞。另外 go mod tidy 清掉了四个从没被 import 的残留依赖，现在整个项目直接依赖只剩 x/crypto 一项。功能与界面无变化；已逐项复验登录鉴权、SSH 终端连接与命令执行、密钥登录、终端 PTY、Docker 与硬件页数据。

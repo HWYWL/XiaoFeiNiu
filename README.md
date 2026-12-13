@@ -88,7 +88,7 @@ xiaofeiniu/
 ## 构建
 
 需要 Go 1.26+ 与飞牛官方打包工具 [fnpack](https://developer.fnnas.com/)（本机路径 `D:\Program Files\fnpack\fnpack`）。
-（1.12.13 起 `golang.org/x/crypto` 升到 v0.61.0，其自身要求 Go ≥ 1.26；项目直接依赖只有这一项。）
+1.12.13 起 `go.mod` 里固定了 `toolchain go1.27.5`（`golang.org/x/crypto` v0.61.0 要求 Go ≥ 1.26；标准库在 1.27.5 修掉了 4 条 govulncheck 告警）。如果本机 Go 低于这个版本，`go build` 会自动下载对应工具链——网络受限时先设 `GOPROXY=https://goproxy.cn,direct`。项目直接依赖只有 `x/crypto` 一项。
 
 ```bash
 bash scripts/build.sh                # 默认双架构：arm64 + amd64，打成一个包
