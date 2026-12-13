@@ -1160,17 +1160,36 @@ func dkImagesRaw() []DkImg {
 	return rows
 }
 
+// apiDkImages 镜像列表，顺带带上上次「检查更新」的结论（upd/upd_note）
 func apiDkImages(w http.ResponseWriter, r *http.Request) {
 	imgs := dkImages()
 	var total int64
 	dangling := 0
+	dkUpdMu.Lock()
+	byRef := map[string]dkUpdItem{}
+	if m, ok := dkUpdVal["by_ref"].(map[string]dkUpdItem); ok {
+		byRef = m
+	}
+	dkUpdMu.Unlock()
+	type imgOut struct {
+		DkImg
+		Upd     string `json:"upd"`
+		UpdNote string `json:"upd_note"`
+	}
+	out := make([]imgOut, 0, len(imgs))
 	for _, i := range imgs {
 		total += i.Size
 		if i.Dangling {
 			dangling++
 		}
+		row := imgOut{DkImg: i}
+		if it, ok := byRef[i.Ref]; ok {
+			row.Upd = it.Status
+			row.UpdNote = it.Note
+		}
+		out = append(out, row)
 	}
-	ok(w, map[string]any{"images": imgs, "total_bytes": total, "dangling": dangling, "count": len(imgs)})
+	ok(w, map[string]any{"images": out, "total_bytes": total, "dangling": dangling, "count": len(imgs), "updates": dkUpdateState()})
 }
 
 func apiDkImageAction(w http.ResponseWriter, r *http.Request) {
@@ -1919,7 +1938,11 @@ func dkSlots(hour int) string {
 // dkUpdateState 只用缓存，不在请求里联网
 var (
 	dkUpdMu  sync.Mutex
-	dkUpdVal = map[string]any{"count": 0, "checked_at": "", "auto": false, "auto_count": 0, "detail": []any{}}
+	dkUpdVal = map[string]any{
+		"count": 0, "checked": 0, "reachable": 0, "checked_at": "", "auto": false, "auto_count": 0,
+		"summary": map[string]int{"total": 0, "latest": 0, "update": 0, "local": 0, "offline": 0, "denied": 0, "missing": 0, "comparable": 0, "reachable": 0},
+		"detail":  []any{}, "by_ref": map[string]dkUpdItem{},
+	}
 )
 
 func dkUpdateState() map[string]any {
@@ -1935,72 +1958,87 @@ func dkUpdateState() map[string]any {
 	return out
 }
 
-// apiDkUpdatesCheck 对比本地镜像 digest 与远端 manifest（只对公开镜像有效，失败算未知）
+// apiDkUpdatesCheck 检查镜像有没有新版本
+//
+// 旧实现用 `docker manifest inspect`，它不读 daemon.json 的 registry-mirrors，
+// 国内机器直连 Docker Hub 基本必失败，还会把「本地 build/import 的镜像」也算成失败，
+// 于是出现「6 个镜像 0 个能连上」。现在改为：
+//   1) 先看本地 RepoDigest，空的直接判「本地镜像，无远端可比」，不计入失败；
+//   2) 有 digest 的走 registry v2 HTTP API，先试加速源再试原仓库；
+//   3) 拿 Docker-Content-Digest 与本地 digest 比对，真能判断「已是最新 / 有更新」。
 func apiDkUpdatesCheck(w http.ResponseWriter, r *http.Request) {
 	if !dockerAvailable() {
 		fail(w, errString("Docker 不可用"))
 		return
 	}
 	imgs := dkImages()
-	type res struct {
-		Ref     string `json:"ref"`
-		Has     bool   `json:"has"`
-		Local   string `json:"local"`
-		Remote  string `json:"remote"`
-		Unknown bool   `json:"unknown"`
-		Err     string `json:"err"`
-	}
-	var out []res
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	sem := make(chan bool, 4)
+	set := getDkSet()
+	var todo []DkImg
 	for _, im := range imgs {
 		if im.Dangling || im.Repo == "<none>" {
 			continue
 		}
+		todo = append(todo, im)
+	}
+	if len(todo) > 60 { // 太多就只查前 60 个，避免一次点下去等太久
+		todo = todo[:60]
+	}
+
+	items := make([]dkUpdItem, 0, len(todo))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan bool, 6)
+	for _, im := range todo {
 		wg.Add(1)
 		go func(im DkImg) {
 			defer wg.Done()
 			sem <- true
 			defer func() { <-sem }()
-			ref := im.Repo + ":" + im.Tag
-			ctx, cancel := contextWithTimeout(12 * time.Second)
-			localOut, _ := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", ref).Output()
-			cancel()
-			ctx2, cancel2 := contextWithTimeout(12 * time.Second)
-			manOut, err := exec.CommandContext(ctx2, "docker", "manifest", "inspect", ref).Output()
-			cancel2()
-			item := res{Ref: ref, Local: strings.TrimSpace(string(localOut))}
-			if err != nil || len(manOut) == 0 {
-				item.Unknown = true
-				item.Err = "无法读取远端清单（私有仓库或网络不通）"
-				mu.Lock()
-				out = append(out, item)
-				mu.Unlock()
-				return
-			}
-			// 本地 RepoDigest 形如 repo@sha256:xxx，与 manifest 的 config.digest 不同层，
-			// 这里只做「远端能否拉到 manifest」的可用性检查，digest 比对留给后续版本
-			item.Remote = "ok"
+			it := dkProbeImage(im, set)
 			mu.Lock()
-			out = append(out, item)
+			items = append(items, it)
 			mu.Unlock()
 		}(im)
 	}
 	wg.Wait()
-	known := 0
-	for _, i := range out {
-		if !i.Unknown {
-			known++
+
+	sort.Slice(items, func(i, j int) bool {
+		rank := func(s string) int {
+			switch s {
+			case "update":
+				return 0
+			case "missing", "denied", "offline":
+				return 1
+			case "latest":
+				return 2
+			}
+			return 3
 		}
+		if rank(items[i].Status) != rank(items[j].Status) {
+			return rank(items[i].Status) < rank(items[j].Status)
+		}
+		return items[i].Ref < items[j].Ref
+	})
+
+	sum := dkUpdSummarize(items)
+	byRef := make(map[string]dkUpdItem, len(items))
+	for _, it := range items {
+		byRef[it.Ref] = it
 	}
 	dkUpdMu.Lock()
 	dkUpdVal = map[string]any{
-		"count": 0, "checked_at": time.Now().Format("15:04"), "auto": getDkSet().AutoUpdate,
-		"auto_count": len(getDkSet().AutoCtrs), "detail": out, "reachable": known,
+		"count":      sum["update"],
+		"checked":    sum["total"],
+		"reachable":  sum["reachable"],
+		"summary":    sum,
+		"checked_at": time.Now().Format("15:04"),
+		"auto":       set.AutoUpdate,
+		"auto_count": len(set.AutoCtrs),
+		"detail":     items,
+		"by_ref":     byRef,
 	}
 	dkUpdMu.Unlock()
-	ok(w, map[string]any{"checked": len(out), "reachable": known, "detail": out})
+	ok(w, map[string]any{"checked": sum["total"], "reachable": sum["reachable"], "summary": sum, "detail": items})
 }
 
 // ---------------- 操作记录 / 设置 / 加速源 ----------------
