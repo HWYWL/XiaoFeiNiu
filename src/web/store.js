@@ -664,6 +664,7 @@ function stPaintOp() {
 /* ---------------- 事件 ---------------- */
 
 document.addEventListener('input', (e) => {
+  if (S.page !== 'apps') return;
   const t = e.target;
   if (!t || !t.id) return;
   if (t.id === 'stSearch') { ST.keyword = t.value; ST.page = 1; stPaintList(); }
@@ -671,6 +672,7 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('change', (e) => {
+  if (S.page !== 'apps') return;
   const t = e.target;
   if (!t || !t.id) return;
   if (t.id === 'stType') { ST.appType = t.value; ST.page = 1; stPaintList(); }
@@ -678,6 +680,9 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('click', async (e) => {
+  // 同 storage.js：先认屏。应用商店与硬盘存储曾经共用 st- 前缀，
+  // 磁盘那套监听会把这里的页签点击当成自己的，重绘成硬盘存储页。
+  if (S.page !== 'apps') return;
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const act = el.dataset.act;

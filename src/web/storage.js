@@ -82,7 +82,7 @@ PAGES.disk = async (view) => {
         <span class="sf-name" style="font-size:15px">硬盘与存储</span>
         <span class="sf-11" id="stSub">正在读取硬盘信息…</span>
       </div>
-      <div class="sf-acts"><button class="sf-btn" data-act="st-refresh">${ico('refresh', 14)}刷新</button></div>
+      <div class="sf-acts"><button class="sf-btn" data-act="sd-refresh">${ico('refresh', 14)}刷新</button></div>
     </div>
     <div id="stBody"><div class="card"><div class="empty">正在读取硬盘信息…</div></div></div>`;
   await stDiskLoad();
@@ -187,7 +187,7 @@ function stRender() {
     ${stVerdict(d)}
     ${stOverview(d)}
     <div class="tabs dk-tabs">
-      ${ST_TABS.map(([k, n, ic]) => `<div class="tab ${st.tab === k ? 'active' : ''}" data-act="st-tab" data-tab="${k}">${ico(ic, 14)}${n}</div>`).join('')}
+      ${ST_TABS.map(([k, n, ic]) => `<div class="tab ${st.tab === k ? 'active' : ''}" data-act="sd-tab" data-tab="${k}">${ico(ic, 14)}${n}</div>`).join('')}
     </div>
     <div id="stTabBody">${stTabBody(d)}</div>
     ${stAdvice(d)}
@@ -205,7 +205,7 @@ function stVerdict(d) {
     const lv = problems.some((x) => x.status === 'danger') ? 'danger' : 'warn';
     return `<div class="dk-verdict is-${lv}">
       <div class="dk-vt">${lv === 'danger' ? '有硬盘报了硬伤' : '有硬盘需要留意'}
-        <span class="dk-vgo" data-act="st-focus" data-name="${esc(first.name)}">查看是哪块盘 ›</span></div>
+        <span class="dk-vgo" data-act="sd-focus" data-name="${esc(first.name)}">查看是哪块盘 ›</span></div>
       <div class="dk-vi">${esc(problems.map((x) => x.name + '：' + x.status_text).join('；'))}。展开对应那一行能看到原因和处理办法。</div>
     </div>`;
   }
@@ -258,7 +258,7 @@ function stDisks(d) {
     </div>
     ${rows.map((r) => {
       const open = !!st.open[r.name];
-      return `<div class="dk-tr ${open ? 'is-open' : ''}" data-act="st-disk" data-name="${esc(r.name)}" role="button" tabindex="0">
+      return `<div class="dk-tr ${open ? 'is-open' : ''}" data-act="sd-disk" data-name="${esc(r.name)}" role="button" tabindex="0">
         <span class="dk-td dk-idx"><b>${r.idx}</b></span>
         <span class="dk-td" title="${esc(r.type_title)}"><em>类型</em>${esc(r.type_short)}</span>
         <span class="dk-td" title="${esc(r.model_full)}"><em>型号</em>${esc(r.model_full)}</span>
@@ -301,7 +301,7 @@ function stDiskExpand(r) {
         <em class="dk-smart-st ${sm.health === 'PASSED' ? 'ok' : sm.health === 'FAILED' ? 'bad' : 'warn'}">${sm.health === 'PASSED' ? '通过' : sm.health === 'FAILED' ? '失败' : '有异常'}</em>
         ${sm.protocol ? `<span class="dk-fine">${esc(sm.protocol)}</span>` : ''}
         <span class="sp"></span>
-        ${(sm.attrs || []).length ? `<button class="sf-act" data-act="st-smart" data-name="${esc(r.name)}">${st.smartOpen[r.name] ? '收起属性表' : '全部属性（' + sm.attrs.length + ' 项）'}</button>` : ''}
+        ${(sm.attrs || []).length ? `<button class="sf-act" data-act="sd-smart" data-name="${esc(r.name)}">${st.smartOpen[r.name] ? '收起属性表' : '全部属性（' + sm.attrs.length + ' 项）'}</button>` : ''}
       </div>
       ${kpis.length ? `<div class="dk-kpis">${kpis.map((k) => `<div class="dk-kpi lv-${k.lv || ''}" title="${esc(k.t || '')}"><em>${esc(k.k)}</em><b>${esc(k.v)}</b></div>`).join('')}</div>` : ''}
       ${st.smartOpen[r.name] && (sm.attrs || []).length ? `<div class="dk-attr">
@@ -319,8 +319,8 @@ function stDiskExpand(r) {
 
     <div class="dk-expand-acts">
       ${sdNoRoot() ? sdRootNote('硬盘自检需要系统权限（要发 SMART 命令给裸设备），面板这边做不了；飞牛「存储 → 硬盘管理」里可以直接跑。')
-    : `<button class="sf-btn" data-act="st-selftest" data-dev="${esc(r.name)}" data-mode="short">自检 · 短测（2 分钟）</button>
-      <button class="sf-btn" data-act="st-selftest" data-dev="${esc(r.name)}" data-mode="long">自检 · 长测（数小时）</button>
+    : `<button class="sf-btn" data-act="sd-selftest" data-dev="${esc(r.name)}" data-mode="short">自检 · 短测（2 分钟）</button>
+      <button class="sf-btn" data-act="sd-selftest" data-dev="${esc(r.name)}" data-mode="long">自检 · 长测（数小时）</button>
       <span class="dk-fine">自检是硬盘自己跑的健康检查，不影响里面存的数据</span>`}
     </div>
   </div>`;
@@ -354,7 +354,7 @@ function stArrays(d) {
         <div class="dk-sec-title">${ico('layers', 15)}阵列状态</div>
         <div class="dk-sec-sub">${a.at ? '读取于 ' + a.at : '正在读取…'}</div>
       </div>
-      <button class="sf-btn" data-act="st-refresh">${ico('refresh', 14)}重新检测</button>
+      <button class="sf-btn" data-act="sd-refresh">${ico('refresh', 14)}重新检测</button>
     </div>
     ${list.length ? list.map((r) => {
       const bad = r.failed;
@@ -442,7 +442,7 @@ function stSnapshots(d) {
         <div class="dk-sec-title">${ico('history', 15)}快照管理</div>
         <div class="dk-sec-sub">各卷共 ${s.total || 0} 个快照 · 按时间对照，一行是一天的快照${s.at ? ' · 读取于 ' + s.at : ''}</div>
       </div>
-      <button class="sf-btn" data-act="st-refresh">${ico('refresh', 14)}重新检测</button>
+      <button class="sf-btn" data-act="sd-refresh">${ico('refresh', 14)}重新检测</button>
     </div>
     ${groups.map((g) => {
       const days = stSnapDays(g.items || []);
@@ -462,12 +462,12 @@ function stSnapshots(d) {
               <div class="dk-snap-subs">
                 ${day.items.map((it) => `<span class="dk-snap-sub" title="${esc((it.sub || '') + ' · ' + it.path)}">
                   <i></i>${esc(stSnapShort(it))}
-                  ${sdNoRoot() ? '' : `<button class="dk-snap-x" title="删除这个快照" data-act="st-snap-del" data-mount="${esc(g.mount)}" data-path="${esc(it.path)}">×</button>`}
+                  ${sdNoRoot() ? '' : `<button class="dk-snap-x" title="删除这个快照" data-act="sd-snap-del" data-mount="${esc(g.mount)}" data-path="${esc(it.path)}">×</button>`}
                 </span>`).join('')}
               </div>
             </div>`).join('')}
           </div>
-          ${!showAll && days.length > 3 ? `<button class="sf-act dk-snap-more" data-act="st-snap-more" data-mount="${esc(g.mount)}">展开全部 ${days.length} 天 ›</button>` : ''}
+          ${!showAll && days.length > 3 ? `<button class="sf-act dk-snap-more" data-act="sd-snap-more" data-mount="${esc(g.mount)}">展开全部 ${days.length} 天 ›</button>` : ''}
           ${days.length > 30 ? `<div class="dk-fine">只显示最近 30 天，共 ${days.length} 个时间点</div>` : ''}`}
       </div>`;
     }).join('')}
@@ -506,7 +506,7 @@ function stTools(d) {
   const st = stState();
   return `<div class="dk-seg">
       ${[['badscan', '坏道扫描'], ['speedtest', '测速'], ['fscheck', '文件校验']].map(([k, n]) =>
-        `<button class="${st.tool === k ? 'on' : ''}" data-act="st-tool" data-tool="${k}">${n}</button>`).join('')}
+        `<button class="${st.tool === k ? 'on' : ''}" data-act="sd-tool" data-tool="${k}">${n}</button>`).join('')}
     </div>
     <div id="stToolPanel">${st.tool === 'badscan' ? stBadscan(d) : st.tool === 'speedtest' ? stSpeedtest(d) : stFscheck(d)}</div>`;
 }
@@ -542,8 +542,8 @@ function stBadscan(d) {
 
     ${!has ? `<div class="dk-range">
       <span class="dk-k">范围</span>
-      <label class="dk-radio"><input type="radio" name="stScanMode" value="full" ${st.scanMode !== 'custom' ? 'checked' : ''} data-act="st-scan-mode"> 全盘</label>
-      <label class="dk-radio"><input type="radio" name="stScanMode" value="custom" ${st.scanMode === 'custom' ? 'checked' : ''} data-act="st-scan-mode"> 指定范围</label>
+      <label class="dk-radio"><input type="radio" name="stScanMode" value="full" ${st.scanMode !== 'custom' ? 'checked' : ''} data-act="sd-scan-mode"> 全盘</label>
+      <label class="dk-radio"><input type="radio" name="stScanMode" value="custom" ${st.scanMode === 'custom' ? 'checked' : ''} data-act="sd-scan-mode"> 指定范围</label>
       ${st.scanMode === 'custom' ? `<span class="dk-inline">起始 <input class="dk-num" type="number" min="0" id="stScanFrom" value="${st.scanFrom}"> GB 至
         <input class="dk-num" type="number" min="0" id="stScanTo" value="${st.scanTo}"> GB</span>` : ''}
     </div>
@@ -556,7 +556,7 @@ function stBadscan(d) {
     </div>
     ${devRow.mount_text && devRow.mount_text !== '未挂载' ? `<div class="hint hint-warn">这块盘正在使用中（挂载在 ${esc(devRow.mount_text)}），检测期间访问会变慢</div>` : ''}
     <div class="dk-tip">检测会把这块盘从头到尾读一遍，期间读写会变慢，<b>但只读不改动任何数据</b>。</div>
-    <button class="sf-btn primary dk-go" data-act="st-scan-start">${ico('scan', 14)}开始检测</button>` : `
+    <button class="sf-btn primary dk-go" data-act="sd-scan-start">${ico('scan', 14)}开始检测</button>` : `
     <div class="dk-scan-body">
       <div class="dk-scan-title ${sc.done ? (sc.levels && sc.levels[4] ? 'is-bad' : 'is-ok') : ''}">
         ${running ? (paused ? '已暂停' : '正在扫描…') : sc.err ? '检测中断' : sc.done ? '检测完成' : '已停止'}
@@ -579,9 +579,9 @@ function stBadscan(d) {
       ${(sc.bad_list || []).length ? `<div class="dk-badlist"><div class="dk-badlist-title">读取异常的区块（前 ${sc.bad_list.length} 个）</div>
         ${sc.bad_list.map((b) => `<span class="dk-baditem">${esc(b)}</span>`).join('')}</div>` : ''}
       <div class="dk-scan-acts">
-        ${running && !paused ? `<button class="sf-btn" data-act="st-scan-pause">暂停</button><button class="sf-btn" data-act="st-scan-stop">停止</button>` : ''}
-        ${paused ? `<button class="sf-btn primary" data-act="st-scan-resume">继续</button><button class="sf-btn" data-act="st-scan-stop">停止</button>` : ''}
-        ${!running && !paused ? `<button class="sf-btn primary" data-act="st-scan-start">${ico('refresh', 14)}重新检测</button>` : ''}
+        ${running && !paused ? `<button class="sf-btn" data-act="sd-scan-pause">暂停</button><button class="sf-btn" data-act="sd-scan-stop">停止</button>` : ''}
+        ${paused ? `<button class="sf-btn primary" data-act="sd-scan-resume">继续</button><button class="sf-btn" data-act="sd-scan-stop">停止</button>` : ''}
+        ${!running && !paused ? `<button class="sf-btn primary" data-act="sd-scan-start">${ico('refresh', 14)}重新检测</button>` : ''}
       </div>
       ${sc.done ? `<div class="dk-scan-note">检测只读不写。如果发现坏道，建议先备份这块盘的数据，再考虑更换——坏道不会自己变好，只会越来越多。</div>` : ''}
     </div>`}
@@ -609,8 +609,8 @@ function stSpeedtest(d) {
         <select class="dk-select" id="stSpeedDev" ${running ? 'disabled' : ''}>${stDiskOptions(d, dev)}</select></label>
       <div class="dk-sp-item"><span class="dk-sp-label">测试类型</span>
         <div class="dk-sp-seg">
-          <span class="${st.speedKind !== 'rand4k' ? 'active' : ''}" data-act="st-speed-kind" data-kind="seq_read">顺序读</span>
-          <span class="${st.speedKind === 'rand4k' ? 'active' : ''}" data-act="st-speed-kind" data-kind="rand4k">4K 随机读</span>
+          <span class="${st.speedKind !== 'rand4k' ? 'active' : ''}" data-act="sd-speed-kind" data-kind="seq_read">顺序读</span>
+          <span class="${st.speedKind === 'rand4k' ? 'active' : ''}" data-act="sd-speed-kind" data-kind="rand4k">4K 随机读</span>
         </div>
       </div>
       ${st.speedKind !== 'rand4k'
@@ -618,7 +618,7 @@ function stSpeedtest(d) {
             <select class="dk-select" id="stSpeedSize">${[[256, '256 MB'], [512, '512 MB'], [1024, '1 GB'], [4096, '4 GB']].map(([v, n]) => `<option value="${v}" ${Number(st.speedSize) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`
         : `<label class="dk-sp-item"><span class="dk-sp-label">测试次数</span>
             <select class="dk-select" id="stSpeedCount">${[[1000, '1000 次'], [2000, '2000 次'], [5000, '5000 次'], [10000, '10000 次']].map(([v, n]) => `<option value="${v}" ${Number(st.speedCount) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`}
-      <button class="sf-btn primary dk-sp-go" data-act="st-speed-start" ${running ? 'disabled' : ''}>${ico('gauge', 14)}${running ? '测速中…' : '开始测速'}</button>
+      <button class="sf-btn primary dk-sp-go" data-act="sd-speed-start" ${running ? 'disabled' : ''}>${ico('gauge', 14)}${running ? '测速中…' : '开始测速'}</button>
     </div>
     <div class="dk-sp-note">${st.speedKind === 'rand4k' ? '看每秒能做多少次 4K 小块读取，SSD 与机械盘差距最大的地方；机械盘建议 2000 次起' : '测试量越大越能看出盘尾掉速'}</div>
 
@@ -689,9 +689,9 @@ function stFscheck(d) {
       <select class="dk-select" id="stScrubMount" ${running ? 'disabled' : ''}>
         ${list.map((s) => `<option value="${esc(s.mount)}" ${mount === s.mount ? 'selected' : ''}>${esc(s.name)} · ${esc(s.mount)}（${esc(s.fstype)}）</option>`).join('')}
       </select>
-      ${running ? `<button class="sf-btn" data-act="st-scrub-cancel">停止校验</button>`
+      ${running ? `<button class="sf-btn" data-act="sd-scrub-cancel">停止校验</button>`
         : (sdNoRoot() ? sdRootNote('发起校验要写存储卷状态，需要系统权限。')
-          : `<button class="sf-btn primary" data-act="st-scrub-start">${ico('shield', 14)}开始校验</button>`)}
+          : `<button class="sf-btn primary" data-act="sd-scrub-start">${ico('shield', 14)}开始校验</button>`)}
     </div>
     ${sr.err ? `<div class="hint hint-warn">${esc(sr.err)}</div>` : ''}
     <div class="dk-kv">
@@ -757,8 +757,8 @@ function stConfrimModal() {
         <div class="dk-fine">删除后这个时间点的数据就回不去了，正在使用它的子卷不受影响。</div>
       </div>
       <div class="dk-modal-f">
-        <button class="sf-btn" data-act="st-confirm-no">取消</button>
-        <button class="sf-btn danger" data-act="st-confirm-yes">删除</button>
+        <button class="sf-btn" data-act="sd-confirm-no">取消</button>
+        <button class="sf-btn danger" data-act="sd-confirm-yes">删除</button>
       </div>
     </div>
   </div>`;
@@ -814,30 +814,33 @@ function stPaintScrubBody() {
 /* ---------------- 交互 ---------------- */
 
 document.addEventListener('click', async (e) => {
+  // 只在自己这一屏响应：模块是常驻全局的，页面上任何 data-act 都会经过这里，
+  // 不认屏就会被别的页面的同名动作拉去做一次整页重绘（1.12.14 的「点应用市场跳到硬盘存储」就是这么来的）
+  if (S.page !== 'disk') return;
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const act = el.dataset.act;
-  if (!act.startsWith('st-')) return;
+  if (!act.startsWith('sd-')) return;
   const st = stState();
 
-  if (act === 'st-tab') {
+  if (act === 'sd-tab') {
     st.tab = el.dataset.tab;
     history.replaceState(null, '', '#/disk?tab=' + st.tab);
     stRender();
     return;
   }
-  if (act === 'st-refresh') {
+  if (act === 'sd-refresh') {
     await stDiskLoad();
     toast('已刷新');
     return;
   }
-  if (act === 'st-disk') {
+  if (act === 'sd-disk') {
     const n = el.dataset.name;
     st.open[n] = !st.open[n];
     stRender();
     return;
   }
-  if (act === 'st-focus') {
+  if (act === 'sd-focus') {
     const n = el.dataset.name;
     st.open[n] = true;
     stRender();
@@ -845,20 +848,20 @@ document.addEventListener('click', async (e) => {
     if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return;
   }
-  if (act === 'st-smart') {
+  if (act === 'sd-smart') {
     const n = el.dataset.name;
     st.smartOpen[n] = !st.smartOpen[n];
     stRender();
     return;
   }
-  if (act === 'st-tool') {
+  if (act === 'sd-tool') {
     st.tool = el.dataset.tool;
     xfSetHTML(document.getElementById('stToolPanel'), st.tool === 'badscan' ? stBadscan(st.data) : st.tool === 'speedtest' ? stSpeedtest(st.data) : stFscheck(st.data));
     document.querySelectorAll('.dk-seg button').forEach((b) => b.classList.toggle('on', b.dataset.tool === st.tool));
     if (st.tool === 'fscheck') stTickTools();
     return;
   }
-  if (act === 'st-scan-start') {
+  if (act === 'sd-scan-start') {
     const dev = (document.getElementById('stScanDev') || {}).value || st.scanDev || (st.scan && st.scan.dev) || ((st.data.disks || [])[0] || {}).name;
     const block = Number((document.getElementById('stScanBlock') || {}).value || st.scanBlock);
     const from = Number((document.getElementById('stScanFrom') || {}).value || 0);
@@ -872,8 +875,8 @@ document.addEventListener('click', async (e) => {
     } catch (err) { toast(err.message); }
     return;
   }
-  if (act === 'st-scan-pause' || act === 'st-scan-resume' || act === 'st-scan-stop') {
-    const a = act === 'st-scan-pause' ? 'pause' : act === 'st-scan-resume' ? 'resume' : 'stop';
+  if (act === 'sd-scan-pause' || act === 'sd-scan-resume' || act === 'sd-scan-stop') {
+    const a = act === 'sd-scan-pause' ? 'pause' : act === 'sd-scan-resume' ? 'resume' : 'stop';
     try {
       const r = await api('/api/st/scan', { method: 'POST', body: JSON.stringify({ action: a }) });
       st.scan = r;
@@ -881,7 +884,7 @@ document.addEventListener('click', async (e) => {
     } catch (err) { toast(err.message); }
     return;
   }
-  if (act === 'st-speed-start') {
+  if (act === 'sd-speed-start') {
     const dev = (document.getElementById('stSpeedDev') || {}).value || st.speedDev || (st.speed && st.speed.dev) || ((st.data.disks || [])[0] || {}).name;
     const kind = st.speedKind;
     const sizeMb = Number((document.getElementById('stSpeedSize') || {}).value || st.speedSize);
@@ -892,37 +895,37 @@ document.addEventListener('click', async (e) => {
     } catch (err) { toast(err.message); }
     return;
   }
-  if (act === 'st-speed-kind') {
+  if (act === 'sd-speed-kind') {
     st.speedKind = el.dataset.kind;
     xfSetHTML(document.getElementById('stToolPanel'), stSpeedtest(st.data));
     return;
   }
-  if (act === 'st-scrub-start' || act === 'st-scrub-cancel') {
+  if (act === 'sd-scrub-start' || act === 'sd-scrub-cancel') {
     const mount = (document.getElementById('stScrubMount') || {}).value || st.scrubMount;
     try {
-      const r = await api('/api/st/scrub', { method: 'POST', body: JSON.stringify({ mount, action: act === 'st-scrub-start' ? 'start' : 'cancel' }) });
+      const r = await api('/api/st/scrub', { method: 'POST', body: JSON.stringify({ mount, action: act === 'sd-scrub-start' ? 'start' : 'cancel' }) });
       st.scrub = r;
       stPaintScrubBody();
-      toast(act === 'st-scrub-start' ? '已发起校验' : '已停止校验');
+      toast(act === 'sd-scrub-start' ? '已发起校验' : '已停止校验');
     } catch (err) { toast(err.message); }
     return;
   }
-  if (act === 'st-snap-more') {
+  if (act === 'sd-snap-more') {
     st.snapOpen[el.dataset.mount] = true;
     stRender();
     return;
   }
-  if (act === 'st-snap-del') {
+  if (act === 'sd-snap-del') {
     st.confirm = { mount: el.dataset.mount, path: el.dataset.path };
     stRender();
     return;
   }
-  if (act === 'st-confirm-no') {
+  if (act === 'sd-confirm-no') {
     st.confirm = null;
     stRender();
     return;
   }
-  if (act === 'st-confirm-yes') {
+  if (act === 'sd-confirm-yes') {
     const c = st.confirm;
     st.confirm = null;
     try {
@@ -932,7 +935,7 @@ document.addEventListener('click', async (e) => {
     } catch (err) { toast(err.message); stRender(); }
     return;
   }
-  if (act === 'st-selftest') {
+  if (act === 'sd-selftest') {
     try {
       const r = await api('/api/st/selftest', { method: 'POST', body: JSON.stringify({ dev: el.dataset.dev, mode: el.dataset.mode }) });
       toast((r.message || '自检已启动').split('\n')[0]);
@@ -942,10 +945,11 @@ document.addEventListener('click', async (e) => {
 });
 
 document.addEventListener('change', async (e) => {
+  if (S.page !== 'disk') return;
   const el = e.target;
   const st = stState();
   // 单选/勾选类先判断，它们没有 id
-  if (el.dataset && el.dataset.act === 'st-scan-mode') {
+  if (el.dataset && el.dataset.act === 'sd-scan-mode') {
     st.scanMode = el.value;
     stRender();
     return;
