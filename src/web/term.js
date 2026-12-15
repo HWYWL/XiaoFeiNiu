@@ -79,7 +79,7 @@ function tmForm(h) {
           <input class="inp" id="tmf-key" value="${esc(h.key_path || '')}" placeholder="/root/.ssh/id_ed25519"></div>
       </div>
       <div class="tm-f"><label>分组</label><input class="inp" id="tmf-group" value="${esc(h.group || '')}" placeholder="可选，比如 内网 / 云主机"></div>
-      <div class="tm-note">这里只记地址、端口、用户名和认证方式。密码与私钥口令不保存，每次连接（试连）时现输，只用于那一次连接。</div>
+      <div class="tm-note">按飞牛官方要求，这里只记地址、端口、用户名和认证方式，不记录密码与私钥口令；每次连接（试连）时现输，只用于那一次连接。</div>
     </div>
     <div class="modal-f">
       <button class="btn" data-act="tm-cancel">取消</button>
@@ -131,7 +131,7 @@ function tmAskSecret(opt) {
         <div class="tm-f"><label>${esc(opt.label)}</label>
           <input class="inp" id="tmf-secret" type="password" value="" autocomplete="off"
             placeholder="${esc(opt.placeholder || '')}"></div>
-        <div class="tm-note">只用于这一次连接，面板不会保存，也不会写进日志。</div>
+        <div class="tm-note">按飞牛官方要求，应用不允许记录宿主机密码与私钥口令，所以面板不会保存（也不会写进日志）；这里输入的只用于这一次连接，用完即丢。</div>
       </div>
       <div class="modal-f">
         <button class="btn" id="tmSecretCancel">取消</button>
