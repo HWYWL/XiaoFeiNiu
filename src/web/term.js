@@ -1,5 +1,6 @@
 /* 小肥牛面板 · SSH 终端（远程访问 · 第二项）
-   主机簿在后端 data/ssh_hosts.json，密码/私钥不进浏览器；
+   主机簿在后端 data/ssh_hosts.json，只存地址/端口/用户名/认证方式/私钥路径；
+   密码与私钥口令不保存，每次连接时由前端现输，经一次性 ticket 交给后端，只活在这一通连接里。
    终端走 /api/term/ws 的 WebSocket，二进制帧就是终端数据，文本帧是 resize/exit 控制消息。 */
 
 let TM = { hosts: [], max: 8, editing: null, sess: null };
@@ -16,21 +17,16 @@ function tmAgo(ts) {
 }
 
 function tmCard(h) {
-  const own = h.kind === 'local';
-  const auth = own ? '内置' : (h.auth === 'key' ? '私钥' : '密码') + (h.has_secret ? '' : ' · 缺凭据');
-  const addr = own ? `面板所在设备 · 直接以 ${h.user} 执行`
-    : `${h.user}@${h.host}:${h.port}`;
-  const foot = own ? '无需账号密码，断开只关这条终端'
-    : tmAgo(h.last_used) + (h.group ? ' · ' + h.group : '');
-  const acts = own
-    ? `<button class="btn btn-sm btn-primary" data-act="tm-conn" data-id="${esc(h.id)}">连接</button>`
-    : `<button class="btn btn-sm btn-primary" data-act="tm-conn" data-id="${esc(h.id)}">连接</button>
+  const auth = h.auth === 'key' ? '私钥' : '密码 · 每次输入';
+  const addr = `${h.user}@${h.host}:${h.port}`;
+  const foot = tmAgo(h.last_used) + (h.group ? ' · ' + h.group : '');
+  const acts = `<button class="btn btn-sm btn-primary" data-act="tm-conn" data-id="${esc(h.id)}">连接</button>
         <button class="btn btn-sm" data-act="tm-test" data-id="${esc(h.id)}" title="试连一次">试连</button>
         <button class="btn btn-sm" data-act="tm-edit" data-id="${esc(h.id)}" title="编辑">${ico('settings', 12)}</button>
         <button class="btn btn-sm" data-act="tm-del" data-id="${esc(h.id)}" title="删除">${ico('trash', 12)}</button>`;
-  return `<div class="tm-host${own ? ' own' : ''}">
+  return `<div class="tm-host">
     <div class="tm-h-name">${ico('terminal', 14)}${esc(h.name)}
-      <span class="tm-badge${own ? ' own' : ''}">${auth}</span></div>
+      <span class="tm-badge">${auth}</span></div>
     <div class="tm-h-addr">${esc(addr)}</div>
     <div class="tm-h-foot">
       <span class="tiny muted">${esc(foot)}</span>
@@ -52,8 +48,8 @@ async function tmRenderList() {
   await tmLoad();
   if (!TM.hosts.length) {
     body.innerHTML = `<div class="card"><div class="card-head"><b>还没有主机</b></div>
-      <div class="hint">点右上角「新增主机」填地址、账号和密码（或私钥路径）就能连。
-      密码与私钥只存在面板本地的 0600 文件里（应用用户可读），不会回传到浏览器。</div></div>`;
+      <div class="hint">点右上角「新增主机」填地址、账号就能连（密码认证或私钥路径二选一）。
+      密码不保存在面板里：每次点「连接」或「试连」时现输，只用于那一次连接。</div></div>`;
     return;
   }
   body.innerHTML = `<div class="tm-list">${TM.hosts.map(tmCard).join('')}</div>`;
@@ -78,21 +74,12 @@ function tmForm(h) {
           <button class="tm-seg-b ${isKey ? 'on' : ''}" data-act="tm-auth" data-v="key">私钥</button>
         </div>
       </div>
-      <div class="tm-f tm-pw" ${isKey ? 'style="display:none"' : ''}>
-        <label>密码</label>
-        <input class="inp" id="tmf-pw" type="password" value="" autocomplete="new-password"
-          placeholder="${h.id ? '留空表示不修改' : '登录密码'}">
-      </div>
       <div class="tm-key" ${isKey ? '' : 'style="display:none"'}>
         <div class="tm-f"><label>私钥路径</label>
           <input class="inp" id="tmf-key" value="${esc(h.key_path || '')}" placeholder="/root/.ssh/id_ed25519"></div>
-        <div class="tm-f"><label>私钥口令</label>
-          <input class="inp" id="tmf-pass" type="password" value=""
-            placeholder="${h.id ? '留空表示不修改（没有口令就不填）' : '没有口令就不填'}"></div>
       </div>
       <div class="tm-f"><label>分组</label><input class="inp" id="tmf-group" value="${esc(h.group || '')}" placeholder="可选，比如 内网 / 云主机"></div>
-      <div class="tm-note">凭据保存在面板数据目录下的 ssh_hosts.json（权限 0600，仅 root 可读）。
-        输错一次就往「试连」看一眼错误原因，比反复猜密码快。</div>
+      <div class="tm-note">这里只记地址、端口、用户名和认证方式。密码与私钥口令不保存，每次连接（试连）时现输，只用于那一次连接。</div>
     </div>
     <div class="modal-f">
       <button class="btn" data-act="tm-cancel">取消</button>
@@ -122,7 +109,7 @@ async function tmSave(id) {
     id: id || '',
     name: g('name'), host: g('host'), port: parseInt(g('port') || '22', 10),
     user: g('user'), auth: authEl ? authEl.dataset.v : 'password',
-    password: g('pw'), key_path: g('key'), passphrase: g('pass'), group: g('group'),
+    key_path: g('key'), group: g('group'),
   };
   try {
     await api('/api/ssh/host/save', { method: 'POST', body: JSON.stringify(body) });
@@ -134,10 +121,55 @@ async function tmSave(id) {
   }
 }
 
+/* ---------------- 密码 / 私钥口令（每次现输，不保存） ---------------- */
+function tmAskSecret(opt) {
+  return new Promise((resolve) => {
+    const root = document.querySelector('#modalRoot');
+    root.innerHTML = `<div class="mask"><div class="modal tm-modal">
+      <div class="modal-h">${esc(opt.title)}</div>
+      <div class="modal-b">
+        <div class="tm-f"><label>${esc(opt.label)}</label>
+          <input class="inp" id="tmf-secret" type="password" value="" autocomplete="off"
+            placeholder="${esc(opt.placeholder || '')}"></div>
+        <div class="tm-note">只用于这一次连接，面板不会保存，也不会写进日志。</div>
+      </div>
+      <div class="modal-f">
+        <button class="btn" id="tmSecretCancel">取消</button>
+        <button class="btn btn-primary" id="tmSecretOk">确定</button>
+      </div>
+    </div></div>`;
+    const done = (v) => { root.innerHTML = ''; resolve(v); };
+    const inp = root.querySelector('#tmf-secret');
+    root.querySelector('#tmSecretOk').onclick = () => done(inp.value || '');
+    root.querySelector('#tmSecretCancel').onclick = () => done(null);
+    root.querySelector('.mask').addEventListener('click', (e) => { if (e.target.classList.contains('mask')) done(null); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); root.querySelector('#tmSecretOk').click(); } });
+    setTimeout(() => inp.focus(), 30);
+  });
+}
+
+// 让用户当场输一次凭据；取消返回 null
+async function tmAskCred(h) {
+  if (h.auth === 'key') return { password: '', passphrase: '' };
+  const pw = await tmAskSecret({
+    title: '输入连接密码', label: `${h.user}@${h.host} 的登录密码`,
+    placeholder: '每次连接时输入，不会被保存',
+  });
+  if (pw === null) return null;
+  return { password: pw, passphrase: '' };
+}
+
+async function tmTicket(h, cred) {
+  const r = await api('/api/ssh/ticket', {
+    method: 'POST',
+    body: JSON.stringify({ id: h.id, password: cred.password || '', passphrase: cred.passphrase || '' }),
+  });
+  return r.ticket;
+}
+
 /* ---------------- 终端 ---------------- */
 function tmShellHTML(h) {
-  const own = h.kind === 'local';
-  const addr = own ? `本机 · ${h.user}@${h.host}` : `${h.user}@${h.host}:${h.port}`;
+  const addr = `${h.user}@${h.host}:${h.port}`;
   return `<div class="tm-shell">
     <div class="tm-bar">
       <span class="tm-dot" id="tmDot"></span>
@@ -173,11 +205,24 @@ async function tmLoadVendor() {
   if (!window.FitAddon) await lazyLoad('vendor/xterm-addon-fit.js');
 }
 
-async function tmConnect(id) {
+async function tmConnect(id, credIn) {
   const h = TM.hosts.find((x) => x.id === id);
   if (!h || TM.sess) return;
   const body = document.querySelector('#tmBody');
   if (!body) return;
+
+  // 密码不保存：每次连接先当场问一次（私钥主机不问，碰上有口令的私钥在连接失败后再问）
+  const cred = credIn || await tmAskCred(h);
+  if (!cred) return;
+
+  let ticket;
+  try {
+    ticket = await tmTicket(h, cred);
+  } catch (e) {
+    toast('连不上：' + e.message, 4000);
+    return;
+  }
+
   body.innerHTML = tmShellHTML(h);
   const dot = document.querySelector('#tmDot');
   const state = document.querySelector('#tmState');
@@ -222,6 +267,7 @@ async function tmConnect(id) {
 
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const url = proto + '//' + location.host + API_BASE + '/api/term/ws?host=' + encodeURIComponent(id) +
+    '&ticket=' + encodeURIComponent(ticket) +
     '&cols=' + term.cols + '&rows=' + term.rows;
   const ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
@@ -255,10 +301,23 @@ async function tmConnect(id) {
       setState('bad', '连不上');
       term.write('\r\n\x1b[31m连不上这台主机。\x1b[0m\r\n');
       try {
-        await api('/api/ssh/test', { method: 'POST', body: JSON.stringify({ id }) });
+        await api('/api/ssh/test', { method: 'POST', body: JSON.stringify({
+          id, password: cred.password || '', passphrase: cred.passphrase || '',
+        }) });
+        term.write('\x1b[31m原因不明，稍后再试一次。\x1b[0m\r\n');
       } catch (e) {
-        term.write('\x1b[31m' + (e.message || '原因未知') + '\x1b[0m\r\n');
-        setState('bad', e.message || '连不上');
+        const msg = e.message || '原因未知';
+        // 私钥带口令：现场问一次口令再连，口令同样不保存
+        if (!cred.passphrase && msg.indexOf('口令') >= 0) {
+          const pp = await tmAskSecret({ title: '输入私钥口令', label: `私钥口令（${h.name}）`, placeholder: '没有口令就留空' });
+          if (pp) {
+            if (sess.cleanup) sess.cleanup();
+            await tmConnect(id, { password: '', passphrase: pp });
+            return;
+          }
+        }
+        term.write('\x1b[31m' + msg + '\x1b[0m\r\n');
+        setState('bad', msg);
       }
     } else if (!sess.exitShown) {
       setState('bad', '连接已断开');
@@ -297,7 +356,7 @@ function tmTeardown() {
 PAGES.term = async (view) => {
   tmTeardown();
   // 页头单独包一层：下面的主机卡片要有间距，不能和标题栏贴在一起
-  view.innerHTML = `<div class="tm-head">${pageHead('SSH 终端', '从面板直连远端 shell，凭据只留在本机',
+  view.innerHTML = `<div class="tm-head">${pageHead('SSH 终端', '从面板直连远端 shell，密码每次输入、不落盘',
     `<button class="btn btn-primary" data-act="tm-new">${ico('plus', 13)}新增主机</button>`)}</div>` +
     '<div id="tmBody"></div>';
   await tmRenderList();
@@ -314,11 +373,8 @@ document.addEventListener('click', async (e) => {
   if (act === 'tm-cancel') { tmCloseForm(); return; }
   if (act === 'tm-auth') {
     document.querySelectorAll('.tm-seg-b').forEach((b) => b.classList.toggle('on', b === t));
-    const isKey = t.dataset.v === 'key';
-    const pw = document.querySelector('.tm-pw');
     const key = document.querySelector('.tm-key');
-    if (pw) pw.style.display = isKey ? 'none' : '';
-    if (key) key.style.display = isKey ? '' : 'none';
+    if (key) key.style.display = t.dataset.v === 'key' ? '' : 'none';
     return;
   }
   if (act === 'tm-save') { tmSave(t.dataset.id || ''); return; }
@@ -351,19 +407,32 @@ document.addEventListener('click', async (e) => {
   }
   if (act === 'tm-test') {
     const h = TM.hosts.find((x) => x.id === t.dataset.id);
-    t.disabled = true;
+    if (!h) return;
+    const cred = await tmAskCred(h);
+    if (!cred) return;
     const old = t.textContent;
-    t.textContent = '连接中…';
-    try {
-      const r = await api('/api/ssh/test', { method: 'POST', body: JSON.stringify({ id: t.dataset.id }) });
-      toast(`通了：${r.ms} ms · ${r.banner || '无系统信息'}`, 4000);
-      if (r.fp && h && !h.host_key_fp) h.host_key_fp = r.fp;
-    } catch (err) {
-      toast('连不上：' + err.message, 6000);
-    } finally {
-      t.disabled = false;
-      t.textContent = old;
-    }
+    const run = async (c) => {
+      t.disabled = true;
+      t.textContent = '连接中…';
+      try {
+        const r = await api('/api/ssh/test', { method: 'POST', body: JSON.stringify({
+          id: h.id, password: c.password || '', passphrase: c.passphrase || '',
+        }) });
+        toast(`通了：${r.ms} ms · ${r.banner || '无系统信息'}`, 4000);
+        if (r.fp && !h.host_key_fp) h.host_key_fp = r.fp;
+      } catch (err) {
+        const msg = err.message || '原因未知';
+        if (!c.passphrase && msg.indexOf('口令') >= 0) {
+          const pp = await tmAskSecret({ title: '输入私钥口令', label: `私钥口令（${h.name}）`, placeholder: '没有口令就留空' });
+          if (pp) { await run({ password: '', passphrase: pp }); return; }
+        }
+        toast('连不上：' + msg, 6000);
+      } finally {
+        t.disabled = false;
+        t.textContent = old;
+      }
+    };
+    await run(cred);
     return;
   }
   if (act === 'tm-conn') { tmConnect(t.dataset.id); return; }

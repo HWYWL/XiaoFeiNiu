@@ -346,6 +346,7 @@ func registerAPI(mux *http.ServeMux) {
 	h("/api/ssh/host/save", apiSshHostSave)
 	h("/api/ssh/host/delete", apiSshHostDelete)
 	h("/api/ssh/test", apiSshTest)
+	h("/api/ssh/ticket", apiSshTicket)
 	h("/api/about", apiAbout)
 }
 

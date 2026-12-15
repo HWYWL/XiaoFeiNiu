@@ -216,8 +216,8 @@ type termChan struct {
 	close   func()
 }
 
-func openSshTerm(h SshHost, cols, rows int) (*termChan, error) {
-	cli, err := sshDial(h)
+func openSshTerm(h SshHost, cred sshCred, cols, rows int) (*termChan, error) {
+	cli, err := sshDial(h, cred)
 	if err != nil {
 		return nil, err
 	}
@@ -268,11 +268,12 @@ func openSshTerm(h SshHost, cols, rows int) (*termChan, error) {
 	return tc, nil
 }
 
-func openTerm(h SshHost, cols, rows int) (*termChan, error) {
-	return openSshTerm(h, cols, rows)
+func openTerm(h SshHost, cred sshCred, cols, rows int) (*termChan, error) {
+	return openSshTerm(h, cred, cols, rows)
 }
 
-// apiTermWS 一次连接就是一条终端；断线即会话结束，不做断线重连（远端 shell 已随连接销毁）
+// apiTermWS 一次连接就是一条终端；断线即会话结束，不做断线重连（远端 shell 已随连接销毁）。
+// 密码不走 URL：前端先用 /api/ssh/ticket 换来一次性 ticket，这里消费掉拿本次连接凭据。
 func apiTermWS(w http.ResponseWriter, r *http.Request) {
 	hostID := r.URL.Query().Get("host")
 	cols, _ := strconv.Atoi(r.URL.Query().Get("cols"))
@@ -295,9 +296,18 @@ func apiTermWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var cred sshCred
+	if tk, okT := sshTicketTake(r.URL.Query().Get("ticket")); okT && tk.hostID == h.ID {
+		cred = tk.cred
+	}
+	if h.Auth != "key" && cred.Password == "" {
+		http.Error(w, errNeedPassword.Error(), 400)
+		return
+	}
+
 	// 先连再升级：失败时能用普通 HTTP 状态码把原因说清楚，
 	// 升级之后再报错就只剩一条不透明的关闭帧
-	tc, err := openTerm(h, cols, rows)
+	tc, err := openTerm(h, cred, cols, rows)
 	if err != nil {
 		http.Error(w, err.Error(), 502)
 		return
